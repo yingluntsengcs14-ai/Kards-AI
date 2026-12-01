@@ -49,6 +49,7 @@ NATION_ZH = {"Britain": "英國", "Germany": "德國", "Soviet": "蘇聯", "USA"
              "ANZAC": "澳紐", "Neutral": "中立"}
 TYPE_ZH = {"infantry": "步兵", "tank": "坦克", "artillery": "火砲", "fighter": "戰鬥機", "bomber": "轟炸機",
            "order": "指令", "countermeasure": "反制"}
+OPTION_ZH = {"sunny": "晴天", "rain": "雨天", "storm": "暴風雨"}
 POSITION_ZH = {"frontline": "前線", "support_line": "支援線"}
 
 AI_KINDS = {
@@ -128,7 +129,7 @@ class Session:
             if action.selected_card_id:
                 text += f"，選擇：{z(action.selected_card_id)}"
             if action.selected_option:
-                text += f"，選項：{action.selected_option}"
+                text += f"，選項：{OPTION_ZH.get(action.selected_option, action.selected_option)}"
             return text
         if isinstance(action, AttackAction):
             target = "敵方總部" if action.target_unit_id is None else self._unit(state, action.target_unit_id)
