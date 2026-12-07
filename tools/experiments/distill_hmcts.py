@@ -86,29 +86,29 @@ def stage_merge(a) -> None:
 
 
 def stage_train(a) -> None:
-    student = OUT / "student.pt"
-    if (OUT / "train.done").exists():
+    student = OUT / f"{a.student}.pt"
+    if (OUT / f"{a.student}.done").exists():
         log("train: already done, skipped"); return
     shutil.copy2(ROOT / a.start, student)
     log(f"train: student starts from {a.start}")
     run(["train.py", "--replay", str(OUT / "replay.pkl"), "--model", str(student), "--checkpoint", str(student),
          "--updates", str(a.updates), "--max-replay-passes", str(a.passes), "--batch-size", "256",
          "--learning-rate", str(a.lr), "--device", a.device, "--metrics", str(OUT / "train_metrics.jsonl")])
-    (OUT / "train.done").write_text("ok", encoding="utf-8")
+    (OUT / f"{a.student}.done").write_text("ok", encoding="utf-8")
 
 
 def stage_eval(a) -> None:
     results = {}
-    for name, path in (("student", OUT / "student.pt"), ("champion", ROOT / a.start)):
+    for name, path in ((a.student, OUT / f"{a.student}.pt"), ("champion", ROOT / a.start)):
         for opponent in ("random", "rule", "heuristic"):
             report = OUT / f"eval_{name}_{opponent}.json"
             if not report.exists():
                 run(["evaluate.py", "--model", str(path), "--opponent", opponent, "--meta-decks", "--report", str(report)])
             data = json.loads(report.read_text(encoding="utf-8"))
             results.setdefault(name, {})[opponent] = data.get("win_rate")
-    (OUT / "summary.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
+    (OUT / f"summary_{a.student}.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
     log("summary: " + json.dumps(results))
-    student_rule = results["student"]["rule"] or 0
+    student_rule = results[a.student]["rule"] or 0
     log("verdict: " + ("student beats the stop-loss (>= 75% vs rule)" if student_rule >= 0.75 else
                        "student below 75% vs rule: keep the old champion"))
 
@@ -125,6 +125,8 @@ def main() -> None:
     parser.add_argument("--passes", type=float, default=4)
     parser.add_argument("--lr", type=float, default=2e-4)
     parser.add_argument("--device", default="cuda")
+    parser.add_argument("--student", default="student", help="name of the trained copy (runs/distill/<name>.pt); "
+                        "use a new name to try other training settings on the same teacher games")
     a = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     log(f"distill_hmcts {a.stage}: {vars(a)}")
