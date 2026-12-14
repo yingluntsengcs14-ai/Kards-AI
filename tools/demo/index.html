@@ -75,17 +75,19 @@ main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(380px,1fr);gap:1
 .hand .lt{font-size:12px;color:var(--muted);margin:0 0 4px 2px}
 
 /* cards */
-.card{width:118px;background:#fff;border:1px solid var(--line);border-radius:9px;padding:6px 8px 6px;position:relative;cursor:default;transition:box-shadow .12s, transform .12s}
+.card{width:124px;background:#fff;border:1px solid var(--line);border-radius:9px;padding:6px 8px 6px;position:relative;cursor:default;transition:box-shadow .12s, transform .12s}
 .card.unit.p1{border-top:4px solid var(--p1)} .card.unit.p2{border-top:4px solid var(--p2)}
 .card .top{display:flex;gap:6px;align-items:flex-start}
 .card .top>div{min-width:0}
 .card .k{flex:none;background:var(--ink);color:#fff;border-radius:6px;font-size:11px;min-width:20px;height:18px;text-align:center;line-height:18px;padding:0 4px;margin-top:1px}
 .card .n{font-weight:700;font-size:13.5px;line-height:1.25;word-break:break-word}
 .card .e{font-size:10.5px;color:var(--muted);line-height:1.2;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:84px}
-.card .m{display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-top:5px;color:var(--muted)}
+.card .m{display:flex;justify-content:space-between;align-items:center;gap:3px;font-size:12px;margin-top:5px;color:var(--muted);white-space:nowrap}
 .card .ad{display:flex;gap:3px}
 .card .ad span{min-width:22px;text-align:center;border-radius:5px;font-weight:700;font-size:12.5px;padding:0 4px}
 .card .ad .a{background:#fde7e3;color:#a12a17} .card .ad .d{background:#e5eefb;color:#1d4f9e}
+.card .opk{display:inline-block;white-space:nowrap;margin-left:3px;font-size:10.5px;padding:0 4px;border-radius:4px;background:#fff1d6;color:#8a5a00;font-weight:700}
+.card .k.cheap{background:var(--good)} .card .k.dear{background:var(--tgt)}
 .card .flags{display:flex;flex-wrap:wrap;gap:3px;margin-top:4px}
 .card .flags span{font-size:10.5px;border-radius:4px;padding:0 4px;background:var(--soft);color:var(--muted)}
 .card .flags .ready{background:#dff3e9;color:var(--good)}
@@ -209,6 +211,21 @@ body.busy main{opacity:.65;pointer-events:none}
       </div>
       <div id="freeList" class="freelist"></div>
     </details>
+    <details class="panel" id="ourPanel" style="display:none">
+      <summary>我方手牌（照實戰調整） <span class="tag" id="ourWho"></span></summary>
+      <div class="muted small" style="margin:4px 0 6px">實戰抽到的牌是隨機的，跟模擬的洗牌對不上：在這裡把我方手牌改成實際拿到的牌。點卡＝加進手牌（從牌庫拿出來），手牌卡右上角 ✕＝放回牌庫。開局可先「清空手牌」再一張張加。</div>
+      <div class="ctl">
+        <input id="ourSearch" type="search" placeholder="搜尋中文或英文卡名" style="flex:1;min-width:150px">
+        <select id="ourScope"><option value="deck">我方牌組</option><option value="nation">兩國全部卡</option></select>
+        <button onclick="editOp({kind:'clear'},VIEW.ours)">清空手牌</button>
+      </div>
+      <div class="ctl" style="margin-top:6px">
+        <span class="muted small">指揮點</span>
+        <button onclick="editOp({kind:'kredits',value:VIEW.players[VIEW.ours].kredits-1},VIEW.ours)">−1</button>
+        <button onclick="editOp({kind:'kredits',value:VIEW.players[VIEW.ours].kredits+1},VIEW.ours)">+1</button>
+      </div>
+      <div id="ourList" class="freelist"></div>
+    </details>
   </div>
 </main>
 <div class="tip" id="tip"></div>
@@ -249,7 +266,7 @@ async function newGame(){await guard(async()=>{MAINLINE=null;ANALYSIS=null;VIEW=
   const opp=$('d2').value?{deck:$('d2').value}:{main:$('om').value,ally:$('oa').value||null};
   $('freeScope').value=$('d2').value?'deck':'nation';
   render(await api('/api/new',{ours:$('d1').value,opp,first:$('first').value,seed:+$('seed').value}));
-  FREECARDS=null;await loadFree();remember();await afterMove();})}
+  FREECARDS=null;await loadFree();await loadOur();remember();await afterMove();})}
 
 /* ── board ── */
 function flagsOf(u, ready){
@@ -266,13 +283,14 @@ function tipOf(c){return `${c.zh}（${c.en}）\n${c.nation}・${c.type}・${c.kr
 function unitCard(u, owner, ready){
   return `<div class="card unit ${cls(owner)}" data-uid="${esc(u.id)}" data-tip="${esc(tipOf(u))}">
     <div class="top">${u.kredits!=null?`<span class="k">${u.kredits}</span>`:''}<div><div class="n">${esc(u.zh)}</div><div class="e">${esc(u.en)}</div></div></div>
-    <div class="m"><span>${esc(u.type)}</span><span class="ad"><span class="a">${u.atk}</span><span class="d">${u.def}</span></span></div>${flagsOf(u,ready)}</div>`;
+    <div class="m"><span>${esc(u.type)}${u.op!=null?`<span class="opk" title="這個單位現在移動或攻擊一次要花的指揮點">行動 ${u.op}</span>`:''}</span><span class="ad"><span class="a">${u.atk}</span><span class="d">${u.def}</span></span></div>${flagsOf(u,ready)}</div>`;
 }
 function handCard(c, pid, i){
-  const x=freeSide()===pid?`<button class="x" title="從手牌移除" onclick="editOp({kind:'remove',slot:${i}})">✕</button>`:'';
+  const cost=c.cost??c.kredits, base=c.kredits, cc=cost!=null&&base!=null&&cost!==base?(cost<base?' cheap':' dear'):'';
+  const x=(freeSide()===pid||(VIEW&&pid===VIEW.ours))?`<button class="x" title="從手牌移除" onclick="editOp({kind:'remove',slot:${i}},'${pid}')">✕</button>`:'';
   return `<div class="card small" data-cid="${esc(c.id)}" data-tip="${esc(tipOf(c))}">${x}
-    <div class="top">${c.kredits!=null?`<span class="k">${c.kredits}</span>`:''}<div><div class="n">${esc(c.zh)}</div><div class="e">${esc(c.en)}</div></div></div>
-    <div class="m"><span>${esc(c.type)}</span>${c.attack!=null?`<span class="ad"><span class="a">${c.attack}</span><span class="d">${c.defense}</span></span>`:''}</div></div>`;
+    <div class="top">${cost!=null?`<span class="k${cc}" title="${cc?`目前費用 ${cost}（卡面 ${base}）`:'費用'}">${cost}</span>`:''}<div><div class="n">${esc(c.zh)}</div><div class="e">${esc(c.en)}</div></div></div>
+    <div class="m"><span>${esc(c.type)}${c.operation!=null?`<span class="opk" title="部署後移動或攻擊一次要花的指揮點">行動 ${c.operation}</span>`:''}</span>${c.attack!=null?`<span class="ad"><span class="a">${c.attack}</span><span class="d">${c.defense}</span></span>`:''}</div></div>`;
 }
 function pbar(pid){
   const p=VIEW.players[pid], cur=VIEW.current===pid&&!VIEW.outcome, hq=Math.max(0,p.hq);
@@ -310,7 +328,7 @@ function render(v){
   const groups={}; v.legal.forEach(a=>{const k=(FOCUS&&a.card===FOCUS)?'focus':a.kind;(groups[k]=groups[k]||[]).push(a)});
   $('legal').innerHTML=['focus',...Object.keys(KIND)].filter(k=>groups[k]).map(k=>`<div class="legal-group"><div class="gt"${k==='focus'?' style="color:var(--tgt);font-weight:700"':''}>${KINDNAME[k]}（${groups[k].length}）</div><div class="actions">${
     groups[k].map(a=>`<button class="k-${a.kind}" ${hl(a)} onclick="play(${a.index})">${esc(a.text)}</button>`).join('')}</div></div>`).join('')||'<span class="muted small">沒有可走的動作</span>';
-  renderTimeline(); renderFree();
+  renderTimeline(); renderFree(); renderOur();
   if(!ANALYSIS){$('analysis').innerHTML='<div class="muted small" style="margin-top:8px">按「分析目前局面」，看 AI 對每個合法動作的評估。</div>';$('followBtn').disabled=true;$('aiwho').textContent='';}
 }
 /* hover an action → highlight what it touches on the board */
@@ -348,7 +366,7 @@ async function navTurn(d){
   if(d<0){let i=n-1;while(i>0&&turnOf(i)===turnOf(n))i--; while(i>0&&turnOf(i-1)===turnOf(i))i--; await goto(Math.max(0,i));}
   else{let i=n;while(i<all.length&&all[i].turn===(all[n]||{}).turn)i++; if(i>n) await forwardTo(Math.min(i,all.length));}
 }
-async function afterMove(){ if(VIEW && !VIEW.outcome && $('auto').checked) await analyse(true); }
+async function afterMove(){ if(OURCARDS&&VIEW) loadOur().catch(()=>{}); if(VIEW && !VIEW.outcome && $('auto').checked) await analyse(true); }
 
 /* ── AI analysis ── */
 async function analyse(inner){
@@ -400,14 +418,24 @@ function renderFree(){
   const rows=FREECARDS.filter(c=>!q||c.zh.toLowerCase().includes(q)||c.en.toLowerCase().includes(q)).slice(0,80);
   $('freeList').innerHTML=rows.map(c=>`<button data-tip="${esc(tipOf(c))}" onclick="reveal('${esc(c.id)}')"><b>${c.kredits??'?'}K</b>　${esc(c.zh)} <span class="muted small">${esc(c.type)}${c.attack!=null?'・'+c.attack+'/'+c.defense:''}${$('freeScope').value==='deck'&&VIEW&&!VIEW.players[VIEW.opp].deck.includes('未知')?'・牌庫剩 '+c.in_deck:''}</span></button>`).join('')||'<span class="muted small">沒有符合的卡</span>';
 }
+let OURCARDS=null;
+async function loadOur(){ if(!VIEW){OURCARDS=null;return} OURCARDS=(await api('/api/cards',{player:VIEW.ours,scope:$('ourScope').value})).cards; renderOur(); }
+function renderOur(){
+  const panel=$('ourPanel'); panel.style.display=VIEW?'block':'none'; if(!VIEW) return;
+  const p=VIEW.players[VIEW.ours]; $('ourWho').textContent=`手牌 ${p.hand_count} 張・牌庫 ${p.deck_left} 張`;
+  if(!OURCARDS){$('ourList').innerHTML='<span class="muted small">載入中…</span>';return}
+  const q=$('ourSearch').value.trim().toLowerCase();
+  const rows=OURCARDS.filter(c=>!q||c.zh.toLowerCase().includes(q)||c.en.toLowerCase().includes(q)).slice(0,80);
+  $('ourList').innerHTML=rows.map(c=>`<button data-tip="${esc(tipOf(c))}" onclick="editOp({kind:'add',card_id:'${esc(c.id)}'},VIEW.ours).then(loadOur)"><b>${c.kredits??'?'}K</b>　${esc(c.zh)} <span class="muted small">${esc(c.type)}${c.attack!=null?'・'+c.attack+'/'+c.defense:''}${$('ourScope').value==='deck'?'・牌庫剩 '+c.in_deck+'／'+c.in_list:''}</span></button>`).join('')||'<span class="muted small">沒有符合的卡</span>';
+}
 async function reveal(id){ FOCUS=id; await editOp({kind:'reveal',card_id:id}); }
-async function editOp(op){await guard(async()=>{op.player=freeSide();ANALYSIS=null;render(await api('/api/edit',{op}));remember();await loadFree();})}
+async function editOp(op,player){await guard(async()=>{op.player=player||freeSide();ANALYSIS=null;render(await api('/api/edit',{op}));remember();await loadFree();})}
 
 /* ── records ── */
 async function saveRecord(){ if(!VIEW) return; await guard(async()=>{const r=await api('/api/record');const blob=new Blob([JSON.stringify(r,null,1)],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`kards_${r.decks.join('_vs_')}_seed${r.seed}.json`;a.click();})}
 async function loadRecord(input){const f=input.files[0];if(!f)return;const record=JSON.parse(await f.text());input.value='';
-  await guard(async()=>{VIEW=null;const v=await api('/api/load',{record});MAINLINE={history:v.history.slice()};ANALYSIS=null;render(await api('/api/goto',{step:0}));await loadFree();});}
+  await guard(async()=>{VIEW=null;const v=await api('/api/load',{record});MAINLINE={history:v.history.slice()};ANALYSIS=null;render(await api('/api/goto',{step:0}));await loadFree();await loadOur();});}
 
 /* tooltip + misc */
 document.addEventListener('mousemove',e=>{const t=e.target.closest('[data-tip]'),tip=$('tip');if(!t){tip.style.display='none';return}
@@ -415,6 +443,7 @@ document.addEventListener('mousemove',e=>{const t=e.target.closest('[data-tip]')
 document.addEventListener('click',e=>{if(!e.target.closest('#settings')&&!e.target.closest('header')) $('settings').classList.remove('open')});
 document.addEventListener('keydown',e=>{ if(e.target.matches('input,select')) return;
   if(e.key==='ArrowLeft') nav(-1); else if(e.key==='ArrowRight') nav(1); });
+$('ourScope').onchange=()=>VIEW&&guard(loadOur); $('ourSearch').oninput=renderOur;
 $('free').onchange=()=>VIEW&&guard(async()=>{render(await api('/api/view'));await loadFree();}); $('freeScope').onchange=()=>guard(loadFree); $('freeSearch').oninput=renderFree;
 init().catch(e=>{$('err').textContent=e.message});
 </script>

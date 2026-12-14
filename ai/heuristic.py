@@ -14,7 +14,10 @@ regression on self-play outcomes, or an evolutionary search on win rate).
 """
 from __future__ import annotations
 
+import json
 import math
+import os
+from pathlib import Path
 from dataclasses import dataclass, field
 from typing import Sequence
 
@@ -29,23 +32,45 @@ FEATURES = ("hq", "board", "units", "hand", "frontline", "lethal", "resources", 
 _GUARD, _BLITZ = KEYWORD_INDEX + KEYWORDS.index("guard"), KEYWORD_INDEX + KEYWORDS.index("blitz")
 
 
+# 2026-11-25 regression weights (old rules: support-line ground units could
+# not attack the frontline). Kept as the baseline the refit is compared with.
+WEIGHTS_V1 = {"hq": 2.419, "board": 0.044, "units": 0.332, "hand": 0.198, "frontline": 3.474,
+              "lethal": 2.435, "resources": 0.0, "deck": 0.0}
+# 2026-12-14: a refit (tools/retrain_v3.py) writes data/heuristic_weights.json;
+# when present it becomes the default everywhere (agents, MCTS, demo).
+# KARDS_HEURISTIC_WEIGHTS=<path> points elsewhere; =none forces WEIGHTS_V1.
+_WEIGHTS_FILE = Path(os.environ.get("KARDS_HEURISTIC_WEIGHTS") or Path(__file__).resolve().parents[1] / "data/heuristic_weights.json")
+
+
+def _default_weights() -> dict:
+    values = dict(WEIGHTS_V1)
+    try:
+        if str(_WEIGHTS_FILE).lower() != "none" and _WEIGHTS_FILE.exists():
+            loaded = json.loads(_WEIGHTS_FILE.read_text(encoding="utf-8"))
+            values.update({k: float(v) for k, v in loaded.items() if k in values})
+    except (OSError, ValueError):
+        pass
+    return values
+
+
+_D = _default_weights()
+
+
 @dataclass
 class HeuristicWeights:
-    # 2026-11-25: fitted by logistic regression on 19k end-of-turn boards
-    # from epsilon-greedy heuristic self-play (17 meta decks), outcome = win.
-    # Hand-set v0 (hq 3, board 1, units 0.5, hand 0.6, frontline 2,
-    # lethal 15): 69.1% vs rule. Fitted: 76.1% vs rule, 59.6% vs v0.
-    hq: float = 2.419        # per sqrt(HQ health): losing the last points hurts most
-    board: float = 0.044     # per point of attack + defense on the battlefield
-    units: float = 0.332     # per unit (board presence beyond raw stats)
-    hand: float = 0.198      # per card in hand, capped at HAND_CAP
-    frontline: float = 3.474 # holding the frontline
-    lethal: float = 2.435    # my on-board attack >= their HQ health
-    # 2026-11-26 candidates (user suggestion: more cards = more resources);
-    # 0 = off until fitted. resources = hand (up to the 9-card limit) + units,
-    # so playing a card no longer looks like a loss; deck = cards left / 10.
-    resources: float = 0.0
-    deck: float = 0.0
+    # Defaults: WEIGHTS_V1, overridden by data/heuristic_weights.json (see above).
+    # Hand-set v0 (hq 3, board 1, units 0.5, hand 0.6, frontline 2, lethal 15):
+    # 69.1% vs rule; regression v1: 76.1% vs rule, 59.6% vs v0 (old rules).
+    hq: float = _D["hq"]                # per sqrt(HQ health): losing the last points hurts most
+    board: float = _D["board"]          # per point of attack + defense on the battlefield
+    units: float = _D["units"]          # per unit (board presence beyond raw stats)
+    hand: float = _D["hand"]            # per card in hand, capped at HAND_CAP
+    frontline: float = _D["frontline"]  # holding the frontline
+    lethal: float = _D["lethal"]        # my on-board attack >= their HQ health
+    # resources = hand (up to the 9-card limit) + units; deck = cards left / 10.
+    # Both 0 (off) in v1: they did not help under the old rules.
+    resources: float = _D["resources"]
+    deck: float = _D["deck"]
     unspent: float = 0.4     # per kredit left unused when ending the turn
     scale: float = 12.0      # tanh scale for the [-1, 1] value
     hand_cap: int = 6

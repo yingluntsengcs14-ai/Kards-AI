@@ -35,6 +35,7 @@ from ai.agents import RuleBasedAgent  # noqa: E402
 from ai.heuristic import action_scores, evaluate as heuristic_value  # noqa: E402
 from simulator.actions.action import (  # noqa: E402
     AttackAction, MoveUnitAction, MulliganAction, PassAction, PlayCardAction, UseAbilityAction,
+    _operation_cost, card_play_cost,
 )
 from simulator.cards.deck_code import Deck, load_meta_decks  # noqa: E402
 from simulator.cards.loader import CardDatabase  # noqa: E402
@@ -83,6 +84,7 @@ class Catalog:
             "text": entry.get("text_zh") or (card.text if card else ""),
             "type": TYPE_ZH.get(card.type, card.type) if card else "", "kredits": card.kredits if card else None,
             "attack": card.attack if card else None, "defense": card.defense if card else None,
+            "operation": (card.operationCost or 0) if card and card.type not in ("order", "countermeasure") else None,
             "nation": NATION_ZH.get(card.nation, card.nation) if card else "",
         }
 
@@ -264,7 +266,7 @@ class Session:
                 raise ValueError(f"沒有這張卡：{card_id}")
             if card_id in player.deck:
                 player.deck.remove(card_id)
-            player.hand.append(card_id); text = f"【自由出牌】{self.label(pid)} 手牌加入「{z(card_id)}」"
+            player.hand.append(card_id); text = f"【手牌調整】{self.label(pid)} 手牌加入「{z(card_id)}」"
         elif kind == "reveal":
             # The opponent plays a card we only now see: it was one of its
             # face-down hand cards. Swap it in for an unseen card (that card
@@ -291,15 +293,15 @@ class Session:
             text = f"【對手出牌】{self.label(pid)} 亮出「{z(card_id)}」{note}"
         elif kind == "remove":
             card_id = player.hand.pop(int(op["slot"])); player.deck.append(card_id)
-            text = f"【自由出牌】{self.label(pid)} 手牌移除「{z(card_id)}」"
+            text = f"【手牌調整】{self.label(pid)} 手牌移除「{z(card_id)}」"
         elif kind == "clear":
             player.deck.extend(player.hand); count = len(player.hand); player.hand.clear()
-            text = f"【自由出牌】{self.label(pid)} 清空手牌（{count} 張放回牌庫）"
+            text = f"【手牌調整】{self.label(pid)} 清空手牌（{count} 張放回牌庫）"
         elif kind == "kredits":
             value = max(0, min(12, int(op["value"])))
             player.resources.kredits = value
             player.resources.max_kredits = max(player.resources.max_kredits, value)
-            text = f"【自由出牌】{self.label(pid)} 指揮點設為 {value}"
+            text = f"【手牌調整】{self.label(pid)} 指揮點設為 {value}"
         else:
             raise ValueError(f"未知的編輯：{kind}")
         self.env._action_cache = None
@@ -332,12 +334,28 @@ class Session:
         return {"decks": [d.name for d in self.decks], "deck_specs": [deck_spec(d) for d in self.decks],
                 "ours": self.ours, "seed": self.seed, "steps": steps}
 
+    def _op_cost(self, unit) -> int | None:
+        """Kredits this unit pays to move or attack right now (modifiers included)."""
+        try:
+            return _operation_cost(unit, self.catalog.cards.get(unit.card_id))
+        except Exception:
+            return None
+
+    def _hand_card(self, state, pid: str, card_id: str) -> dict:
+        info = self.catalog.info(card_id)
+        try:
+            info["cost"] = card_play_cost(state, pid, self.catalog.cards.get(card_id), self.catalog.cards)
+        except Exception:
+            info["cost"] = info["kredits"]
+        return info
+
     def view(self, hide_hand: str | None = None) -> dict:
         state = self.env.state
         players = {}
         for pid, player in state.players.items():
             deck = self.decks[0 if pid == "p1" else 1]
             units = [{**self.catalog.info(u.card_id), "id": u.instance_id, "card_id": u.card_id, "atk": u.attack, "def": u.defense,
+                      "op": self._op_cost(u),
                       "position": u.position, "status": {k: v for k, v in u.status.items() if isinstance(v, (bool, int, str)) and v}}
                      for u in player.units]
             players[pid] = {
@@ -346,7 +364,7 @@ class Session:
                 "hq": player.hq.current_health, "hq_max": player.hq.max_health,
                 "kredits": player.resources.kredits, "max_kredits": player.resources.max_kredits,
                 "deck_left": len(player.deck), "hand_count": len(player.hand),
-                "hand": [] if hide_hand == pid else [self.catalog.info(card_id) for card_id in player.hand],
+                "hand": [] if hide_hand == pid else [self._hand_card(state, pid, card_id) for card_id in player.hand],
                 "units": units,
                 "countermeasures": len(player.active_countermeasures),
                 "heuristic": round(heuristic_value(state, pid), 3),

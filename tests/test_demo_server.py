@@ -96,3 +96,17 @@ def test_unknown_opponent_by_nation_moving_first_with_face_down_hand():
     record = app.handle("/api/record", {})
     reloaded = app.handle("/api/load", {"record": record, "hide": "p1"})
     assert reloaded["ours"] == "p2" and reloaded["players"]["p1"]["units"] == view["players"]["p1"]["units"]
+
+
+def test_our_hand_can_be_set_to_the_real_cards_and_units_show_operation_cost():
+    server = _server()
+    app = server.App(model_path=None)
+    app.handle("/api/new", {"ours": "德芬車", "opp": {"main": "Britain", "ally": "Anzac"}, "first": "ours", "seed": 1})
+    view = app.handle("/api/edit", {"op": {"kind": "clear", "player": "p1"}})
+    assert view["players"]["p1"]["hand_count"] == 0
+    view = app.handle("/api/edit", {"op": {"kind": "add", "player": "p1", "card_id": "sd_kfz_10_pak_38"}})
+    assert [c["id"] for c in view["players"]["p1"]["hand"]] == ["sd_kfz_10_pak_38"]
+    assert view["players"]["p1"]["hand"][0]["cost"] == 1 and view["players"]["p1"]["hand"][0]["operation"] == 1
+    play = next(a for a in view["legal"] if a.get("card") == "sd_kfz_10_pak_38")
+    view = app.handle("/api/play", {"index": play["index"]})
+    assert view["players"]["p1"]["units"][0]["op"] == 1
