@@ -22,7 +22,11 @@ ROOT = Path(__file__).resolve().parents[1]
 def runs_dir() -> Path:
     configured = os.environ.get("KARDS_RUNS_DIR")
     if configured:
-        return Path(configured).expanduser()
+        # Absolute (2026-12-14): a relative value such as "runs\selfplay_v3"
+        # made runtime_path() strip its leading "runs" and join it again,
+        # so train.py wrote checkpoints to runs/selfplay_v3/selfplay_v3/ while
+        # auto_train.py evaluated the untrained copy in runs/selfplay_v3/.
+        return Path(configured).expanduser().resolve()
     d_drive = Path("D:/")
     return d_drive / "KardsAI" / "runs" if d_drive.exists() else ROOT / "runs"
 

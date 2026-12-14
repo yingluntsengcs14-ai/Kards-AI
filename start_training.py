@@ -46,7 +46,7 @@ def main() -> None:
     a = p.parse_args(); config = Path(a.config).resolve(); cfg = load_config(config)
     if not torch.cuda.is_available(): raise RuntimeError("Formal training requires CUDA")
     if cfg["self_play"]["workers"] < 1 or cfg["self_play"]["simulations"] < 1: raise ValueError("Invalid self-play configuration")
-    runs = Path(a.runs) if a.runs else runs_dir(); runs.mkdir(parents=True, exist_ok=True)
+    runs = Path(a.runs).resolve() if a.runs else runs_dir(); runs.mkdir(parents=True, exist_ok=True)
     lock = runs / "training.lock"; pid = runs / "training.pid"
     if pid.exists():
         try:
