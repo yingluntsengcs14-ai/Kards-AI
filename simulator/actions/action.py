@@ -477,7 +477,8 @@ class AttackAction(Action):
         cannot_reason = attacker.status.get("cannot")
         if cannot_reason in ("attack", True):
             raise ActionValidationError("Unit cannot attack")
-        if not KeywordEngine.can_attack_from_position(card, attacker.position):
+        target_position = find_unit(state, self.target_unit_id).position if self.target_unit_id is not None else None
+        if not KeywordEngine.can_attack_from_position(card, attacker.position, target_position):
             raise ActionValidationError("Unit cannot attack from this line")
         if attacker.status.get("deployed_this_turn") and not KeywordEngine.can_attack_on_deploy(card, attacker):
             raise ActionValidationError("Unit cannot attack on its deployment turn")

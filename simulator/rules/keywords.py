@@ -70,8 +70,27 @@ class KeywordEngine:
         return 0
 
     @staticmethod
-    def can_attack_from_position(card, position):
-        return position == "frontline" or card.type in {"artillery", "bomber", "fighter"}
+    def can_attack_from_position(card, position, target_position=None):
+        """Which lines a unit may attack from (KARDS Help Center, "Battlefield
+        elements: The Frontline / The Support Line").
+
+        Artillery, bombers and fighters attack anything from anywhere. Infantry
+        and tanks attack the adjacent line only: from the frontline the enemy
+        support line and HQ; from the support line the enemy units in the
+        frontline ("Units in the Frontline are exposed to direct attack from
+        units in the enemy Support line"). target_position None = the HQ.
+
+        2026-12-14 fix: support-line ground units could never attack, so the
+        enemy frontline could only be fought with artillery, air or orders.
+        """
+        if card.type in {"artillery", "bomber", "fighter"}:
+            return True
+        if position == "frontline":
+            # Only one side holds the frontline, so a frontline unit never
+            # faces another frontline unit in a real game; kept permissive so
+            # hand-built test states with both sides there still work.
+            return True
+        return target_position == "frontline"
 
     @staticmethod
     def is_pinned(unit) -> bool:
