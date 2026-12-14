@@ -6,138 +6,217 @@
 <title>KARDS AI 復盤</title>
 <style>
 :root{
-  --bg:#f6f5f1;--panel:#ffffff;--ink:#1f1e1c;--muted:#6b6a63;--line:#e3e1da;--soft:#efede7;
-  --p1:#2a6fd6;--p1soft:#e8f0fc;--p2:#c8502c;--p2soft:#fbece6;--good:#1f8a5b;--warn:#b7791f;--best:#fff4cc;
+  --bg:#efede6;--panel:#ffffff;--ink:#1f1e1c;--muted:#6b6a63;--line:#dedbd2;--soft:#f3f1eb;
+  --p1:#2463c8;--p1soft:#e9f0fb;--p1line:#bcd0f2;
+  --p2:#b8461f;--p2soft:#fbeee8;--p2line:#f0c9b8;
+  --good:#1f8a5b;--warn:#b7791f;--best:#fff1bf;--src:#e8a317;--tgt:#d92d20;
+  --field:#e7e2d4;
 }
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif}
-button,select,input{font:inherit}
-button{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 12px;cursor:pointer;color:var(--ink)}
-button:hover{border-color:#bdb9ad}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14.5px/1.45 "Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif}
+button,select,input{font:inherit;color:inherit}
+button{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:5px 11px;cursor:pointer}
+button:hover{border-color:#b9b5a8}
 button.primary{background:var(--ink);color:#fff;border-color:var(--ink)}
-button:disabled{opacity:.45;cursor:default}
-select,input[type=number]{border:1px solid var(--line);border-radius:8px;padding:5px 8px;background:var(--panel)}
-header{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:12px 18px;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
-header h1{font-size:18px;margin:0 8px 0 0}
-.group{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-.group label{color:var(--muted);font-size:13px}
-.tag{display:inline-block;font-size:12px;padding:1px 7px;border-radius:999px;background:var(--soft);color:var(--muted)}
-main{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(360px,1fr);gap:16px;padding:16px 18px;max-width:1700px;margin:0 auto}
-@media (max-width:1100px){main{grid-template-columns:1fr}}
+button.go{background:var(--good);color:#fff;border-color:var(--good)}
+button:disabled{opacity:.4;cursor:default}
+select,input[type=number],input[type=search]{border:1px solid var(--line);border-radius:8px;padding:4px 8px;background:var(--panel)}
+label{color:var(--muted);font-size:13px}
+.tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:999px;background:var(--soft);color:var(--muted);font-weight:400}
+.muted{color:var(--muted)} .small{font-size:12px}
+
+/* ── header ───────────────────────────── */
+header{height:56px;display:flex;align-items:center;gap:10px;padding:0 16px;background:var(--panel);border-bottom:1px solid var(--line);white-space:nowrap;overflow-x:auto}
+header h1{font-size:17px;margin:0 6px 0 0;letter-spacing:.02em}
+header .vs{color:var(--muted);font-weight:700}
+header .sp{flex:1}
+#d1{border-color:var(--p1line)} #d2{border-color:var(--p2line)}
+#settings{display:none;position:absolute;top:56px;right:16px;z-index:30;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;box-shadow:0 10px 30px rgba(0,0,0,.12);width:360px}
+#settings.open{display:block}
+#settings .r{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:7px 0}
+#settings h3{font-size:13px;margin:12px 0 4px;color:var(--muted)}
+#settings h3:first-child{margin-top:0}
+
+/* ── layout: two independently scrolling columns ── */
+main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(380px,1fr);gap:14px;padding:14px 16px;height:calc(100vh - 56px)}
+.col{overflow:auto;min-height:0;display:flex;flex-direction:column;gap:12px;padding-bottom:12px}
+@media (max-width:1100px){main{grid-template-columns:1fr;height:auto}.col{overflow:visible}}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
-.panel h2{font-size:15px;margin:0 0 8px;display:flex;align-items:center;gap:8px}
-.side{border-radius:10px;padding:10px 12px;margin-bottom:10px}
-.side.p1{background:var(--p1soft)} .side.p2{background:var(--p2soft)}
-.side .head{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;margin-bottom:6px}
-.side .who{font-weight:700}
-.p1 .who{color:var(--p1)} .p2 .who{color:var(--p2)}
-.turn-mark{font-size:12px;color:#fff;border-radius:999px;padding:1px 8px}
-.p1 .turn-mark{background:var(--p1)} .p2 .turn-mark{background:var(--p2)}
-.hqbar{width:140px;height:10px;border-radius:5px;background:#fff;overflow:hidden;display:inline-block;vertical-align:middle;margin-left:6px}
+.panel h2{font-size:15px;margin:0 0 8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.panel h2 .grow{flex:1}
+
+/* ── board ───────────────────────────── */
+#status{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:12px;background:var(--panel);border:1px solid var(--line)}
+#status .turn{font-size:16px;font-weight:700}
+#status .chip{color:#fff;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700}
+#status .end{background:var(--best);border-radius:8px;padding:2px 10px;font-weight:700}
+.board{background:var(--field);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.pbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:5px 12px;border-radius:10px;background:var(--panel);border:2px solid transparent}
+.pbar.p1{border-color:var(--p1line)} .pbar.p2{border-color:var(--p2line)}
+.pbar.cur{box-shadow:0 0 0 3px rgba(31,138,91,.25)}
+.pbar .who{font-weight:700} .p1 .who{color:var(--p1)} .p2 .who{color:var(--p2)}
+.hq{display:flex;align-items:center;gap:8px;padding:3px 10px;border-radius:8px;background:var(--soft);border:2px solid transparent}
+.hq b{font-size:18px;font-variant-numeric:tabular-nums}
+.hqbar{width:110px;height:8px;border-radius:4px;background:#ddd9cf;overflow:hidden}
 .hqbar i{display:block;height:100%}
 .p1 .hqbar i{background:var(--p1)} .p2 .hqbar i{background:var(--p2)}
-.row{display:flex;flex-wrap:wrap;gap:6px;min-height:64px;align-items:flex-start}
-.zone{font-size:12px;color:var(--muted);margin:6px 0 3px}
-.card{width:112px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:5px 7px;position:relative;cursor:default}
-.card .n{font-weight:600;font-size:13.5px;line-height:1.25}
-.card .e{font-size:10.5px;color:var(--muted);line-height:1.2;margin-top:1px;word-break:break-word}
-.card .m{display:flex;justify-content:space-between;font-size:12px;margin-top:4px;color:var(--muted)}
-.card .st{font-weight:700;color:var(--ink)}
-.card .k{position:absolute;top:-7px;left:-7px;background:var(--ink);color:#fff;border-radius:999px;font-size:11px;min-width:20px;height:20px;text-align:center;line-height:20px;padding:0 4px}
-.card.new{outline:2px solid var(--warn)}
-.front{border:2px dashed #cfccc2;border-radius:10px;padding:8px;margin:8px 0;background:#fbfaf7}
-.front .zone{margin-top:0}
-.hidden-hand{color:var(--muted);font-size:13px;padding:6px 0}
-.tip{position:fixed;max-width:280px;background:var(--ink);color:#fff;font-size:13px;padding:8px 10px;border-radius:8px;pointer-events:none;z-index:20;display:none;white-space:pre-wrap}
-table{width:100%;border-collapse:collapse;font-size:13.5px}
-th{font-weight:600;color:var(--muted);text-align:left;border-bottom:1px solid var(--line);padding:4px 6px;font-size:12px}
+.kred{display:flex;align-items:center;gap:3px}
+.kred i{width:10px;height:14px;border-radius:3px;background:#ddd9cf;display:inline-block}
+.kred i.on{background:var(--warn)}
+.stat{font-size:13px;color:var(--muted)}
+.lane{border-radius:10px;padding:5px 8px;min-height:72px}
+.lane.p1{background:var(--p1soft)} .lane.p2{background:var(--p2soft)}
+.lane.front{background:#f7f4ec;border:2px dashed #c9c3b3}
+.lane .lt{font-size:12px;color:var(--muted);margin:0 0 4px 2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start}
+.empty{color:var(--muted);font-size:12px;padding:12px 6px}
+.hand{padding:4px 2px}
+.hand .lt{font-size:12px;color:var(--muted);margin:0 0 4px 2px}
+
+/* cards */
+.card{width:118px;background:#fff;border:1px solid var(--line);border-radius:9px;padding:6px 8px 6px;position:relative;cursor:default;transition:box-shadow .12s, transform .12s}
+.card.unit.p1{border-top:4px solid var(--p1)} .card.unit.p2{border-top:4px solid var(--p2)}
+.card .top{display:flex;gap:6px;align-items:flex-start}
+.card .top>div{min-width:0}
+.card .k{flex:none;background:var(--ink);color:#fff;border-radius:6px;font-size:11px;min-width:20px;height:18px;text-align:center;line-height:18px;padding:0 4px;margin-top:1px}
+.card .n{font-weight:700;font-size:13.5px;line-height:1.25;word-break:break-word}
+.card .e{font-size:10.5px;color:var(--muted);line-height:1.2;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:84px}
+.card .m{display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-top:5px;color:var(--muted)}
+.card .ad{display:flex;gap:3px}
+.card .ad span{min-width:22px;text-align:center;border-radius:5px;font-weight:700;font-size:12.5px;padding:0 4px}
+.card .ad .a{background:#fde7e3;color:#a12a17} .card .ad .d{background:#e5eefb;color:#1d4f9e}
+.card .flags{display:flex;flex-wrap:wrap;gap:3px;margin-top:4px}
+.card .flags span{font-size:10.5px;border-radius:4px;padding:0 4px;background:var(--soft);color:var(--muted)}
+.card .flags .ready{background:#dff3e9;color:var(--good)}
+.card.small{width:104px}
+.card.hl-src{box-shadow:0 0 0 3px var(--src);transform:translateY(-2px)}
+.card.hl-tgt,.hq.hl-tgt{box-shadow:0 0 0 3px var(--tgt)}
+.card.hl-tgt{transform:translateY(-2px)}
+.card .x{position:absolute;top:-8px;right:-7px;padding:0 6px;border-radius:999px;font-size:11px;line-height:18px}
+.hidden-hand{color:var(--muted);font-size:13px;padding:8px 4px}
+
+/* ── right column ─────────────────────── */
+.ctl{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.cfg{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:2px 0 8px;padding:6px 8px;background:var(--soft);border-radius:8px}
+.summary{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px;margin:8px 0 8px;padding:10px 12px;border-radius:10px;background:var(--best)}
+.summary .what{font-size:16px;font-weight:700}
+.summary .ev b{font-size:18px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{font-weight:600;color:var(--muted);text-align:left;border-bottom:1px solid var(--line);padding:4px 6px;font-size:12px;white-space:nowrap}
 td{border-bottom:1px solid var(--soft);padding:5px 6px;vertical-align:middle}
-tr.best td{background:var(--best)}
-tr.clickable{cursor:pointer} tr.clickable:hover td{background:#f3f1ea}
-.bar{height:8px;background:var(--soft);border-radius:4px;width:80px;display:inline-block;vertical-align:middle;overflow:hidden}
+tr.best td{background:#fff8dc}
+tr.clickable{cursor:pointer} tr.clickable:hover td{background:#f1eee6}
+.bar{height:8px;background:var(--soft);border-radius:4px;width:70px;display:inline-block;vertical-align:middle;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--good)}
 .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.summary{display:flex;flex-wrap:wrap;gap:6px 18px;margin:4px 0 8px;font-size:14px}
-.summary b{font-size:18px}
-.actions{display:flex;flex-direction:column;gap:4px;max-height:300px;overflow:auto}
-.actions button{text-align:left}
-.k-play{border-left:4px solid var(--p1)} .k-attack{border-left:4px solid var(--p2)} .k-move{border-left:4px solid var(--warn)} .k-pass{border-left:4px solid var(--muted)} .k-ability{border-left:4px solid var(--good)}
-.timeline{max-height:360px;overflow:auto;font-size:13.5px}
+.legal-group{margin-bottom:6px}
+.legal-group .gt{font-size:12px;color:var(--muted);margin:4px 0 3px}
+.actions{display:flex;flex-direction:column;gap:4px}
+.actions button{text-align:left;padding:5px 10px}
+.k-play{border-left:4px solid var(--p1)!important} .k-attack{border-left:4px solid var(--tgt)!important} .k-move{border-left:4px solid var(--warn)!important} .k-pass{border-left:4px solid var(--muted)!important} .k-ability{border-left:4px solid var(--good)!important}
+details.panel>summary{cursor:pointer;list-style:none;font-weight:700;font-size:15px;display:flex;align-items:center;gap:8px}
+details.panel>summary::-webkit-details-marker{display:none}
+details.panel>summary::before{content:"▸";color:var(--muted)}
+details.panel[open]>summary::before{content:"▾"}
+.freelist{display:flex;flex-direction:column;gap:3px;max-height:230px;overflow:auto;margin-top:6px}
+.freelist button{text-align:left;padding:4px 9px}
+.timeline{max-height:300px;overflow:auto;font-size:13px}
 .tl{padding:5px 8px;border-radius:6px;cursor:pointer;border-left:3px solid transparent}
 .tl:hover{background:var(--soft)}
 .tl.cur{background:var(--best)}
 .tl.p1{border-left-color:var(--p1)} .tl.p2{border-left-color:var(--p2)}
 .tl .fx{color:var(--muted);font-size:12px}
 .tl.future{opacity:.45}
-.navbtns{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
-.banner{padding:8px 12px;border-radius:8px;background:var(--best);margin-bottom:10px;font-weight:600}
-.err{color:#b42318;font-size:13px;margin-top:6px;white-space:pre-wrap}
-.muted{color:var(--muted)} .small{font-size:12px}
-.busy{opacity:.6;pointer-events:none}
+.tl.edit{font-style:italic}
+.err{color:#b42318;font-size:13px;white-space:pre-wrap}
+.err:empty{display:none}
+.tip{position:fixed;max-width:300px;background:var(--ink);color:#fff;font-size:13px;padding:8px 10px;border-radius:8px;pointer-events:none;z-index:40;display:none;white-space:pre-wrap}
+#spinner{display:none;color:var(--muted);font-size:13px}
+body.busy #spinner{display:inline}
+body.busy main{opacity:.65;pointer-events:none}
 </style>
 </head>
 <body>
 <header>
   <h1>KARDS AI 復盤</h1>
-  <div class="group"><label>P1 牌組</label><select id="d1"></select><label>P2 牌組</label><select id="d2"></select>
-    <label>種子</label><input id="seed" type="number" value="1" style="width:80px">
-    <button class="primary" onclick="newGame()">開新局</button></div>
-  <div class="group"><label>P1 控制</label><select id="c1"></select><label>P2 控制</label><select id="c2"></select></div>
-  <div class="group"><label>分析用 AI</label><select id="ai"></select><label>模擬次數</label>
-    <select id="sims"><option>32</option><option selected>64</option><option>128</option><option>256</option></select>
-    <label title="AI 只知道對手手牌張數，不知道是哪些牌：把對手手牌和牌庫重新發牌 N 次，各搜尋一次再平均（PIMC）">對手手牌</label><select id="worlds"><option value="4" selected>AI 看不到（PIMC 4 個世界）</option><option value="8">AI 看不到（PIMC 8 個世界）</option><option value="0">AI 看得到（完全資訊）</option></select></div>
-  <div class="group"><label>自由出牌</label><select id="free"><option value="">關閉</option><option value="p2" selected>P2（對手）</option><option value="p1">P1</option></select><label><input type="checkbox" id="freeClear" checked> 開局清空自由方手牌</label></div>
-  <div class="group"><label><input type="checkbox" id="hide"> 隱藏對手手牌（以 P1 視角）</label>
-    <label><input type="checkbox" id="auto" checked> 每步自動分析</label></div>
-  <div class="group"><button onclick="saveRecord()">存紀錄</button><button onclick="document.getElementById('file').click()">載入紀錄</button>
-    <input type="file" id="file" accept=".json" style="display:none" onchange="loadRecord(this)"></div>
+  <select id="d1" title="P1（我方）牌組"></select><span class="vs">vs</span><select id="d2" title="P2（對手）牌組"></select>
+  <label>種子</label><input id="seed" type="number" value="1" style="width:70px">
+  <button class="primary" onclick="newGame()">開新局</button>
+  <span id="spinner">計算中…</span>
+  <span class="sp"></span>
+  <button onclick="saveRecord()">存紀錄</button><button onclick="$('file').click()">載入紀錄</button>
+  <input type="file" id="file" accept=".json" style="display:none" onchange="loadRecord(this)">
+  <button onclick="$('settings').classList.toggle('open')">⚙ 設定</button>
 </header>
+<div id="settings">
+  <h3>誰來操作</h3>
+  <div class="r"><label>P1（我方）</label><select id="c1"></select></div>
+  <div class="r"><label>P2（對手）</label><select id="c2"></select></div>
+  <h3>自由出牌（模擬真實對手）</h3>
+  <div class="r"><label>開放給</label><select id="free"><option value="">關閉</option><option value="p2" selected>P2（對手）</option><option value="p1">P1</option></select></div>
+  <div class="r"><label><input type="checkbox" id="freeClear" checked> 開新局時清空這方的起手牌</label></div>
+  <h3>畫面</h3>
+  <div class="r"><label><input type="checkbox" id="hide"> 隱藏 P2 手牌（投影用，不影響 AI）</label></div>
+  <div class="r"><label><input type="checkbox" id="auto" checked> 每走一步自動分析</label></div>
+</div>
 <main>
-  <section>
-    <div id="banner"></div>
-    <div id="board" class="panel"><span class="muted">選好雙方牌組後按「開新局」。</span></div>
-  </section>
-  <section>
-    <div class="panel" id="freePanel" style="margin-bottom:12px;display:none">
-      <h2>自由出牌 <span class="tag" id="freeWho"></span><span class="muted small">把任何一張卡加入這方手牌，再到「合法動作」打出它</span></h2>
-      <div class="navbtns">
-        <select id="freeScope"><option value="deck">這套牌組的卡</option><option value="nation">兩個國家的所有卡</option></select>
-        <input id="freeSearch" placeholder="搜尋中文或英文卡名" style="flex:1;min-width:140px;border:1px solid var(--line);border-radius:8px;padding:5px 8px">
-        <button onclick="editOp({kind:'clear'})">清空手牌</button>
-        <button onclick="editOp({kind:'kredits',value:VIEW.players[freeSide()].kredits-1})">指揮點 −1</button>
-        <button onclick="editOp({kind:'kredits',value:VIEW.players[freeSide()].kredits+1})">指揮點 +1</button>
-      </div>
-      <div id="freeList" class="actions" style="max-height:240px"></div>
-    </div>
-    <div class="panel" style="margin-bottom:12px">
-      <h2>AI 建議 <span id="aiwho" class="tag"></span></h2>
-      <div class="navbtns">
-        <button onclick="analyse()">分析目前局面</button>
-        <button onclick="followBest()" id="followBtn" disabled>照 AI 建議走</button>
-        <button onclick="aiStep(false)">AI 走一步</button>
-        <button onclick="aiStep(true)">AI 走完這回合</button>
-        <button onclick="autoPlay()" id="autoBtn">自動對打到結束</button>
-      </div>
-      <div id="analysis" class="muted small">按「分析目前局面」，看 AI 對每個合法動作的評估。</div>
-      <div id="err" class="err"></div>
-    </div>
-    <div class="panel" style="margin-bottom:12px">
-      <h2>合法動作 <span class="tag" id="legalCount"></span><span class="muted small">點一下＝手動走這一步（可用來模擬對手）</span></h2>
-      <div id="legal" class="actions"></div>
-    </div>
+  <div class="col">
+    <div id="status"><span class="muted">選好雙方牌組後按「開新局」，或「載入紀錄」。</span></div>
+    <div id="board" class="board" style="display:none"></div>
     <div class="panel">
-      <h2>時間軸 <span class="muted small">點任一步回到那時的局面；在那裡改走別的動作就是分支</span></h2>
-      <div class="navbtns"><button onclick="nav(-1)">◀ 上一步</button><button onclick="nav(1)" id="fwd">下一步 ▶（照紀錄）</button>
-        <button onclick="navTurn(-1)">⏮ 上回合</button><button onclick="navTurn(1)">下回合 ⏭</button></div>
+      <h2>時間軸 <span class="muted small grow">點任一步回到那時的局面；在那裡改走別的就是分支</span></h2>
+      <div class="ctl" style="margin-bottom:8px"><button onclick="navTurn(-1)">⏮ 上回合</button><button onclick="nav(-1)">◀ 上一步</button>
+        <button onclick="nav(1)" id="fwd">下一步 ▶</button><button onclick="navTurn(1)">下回合 ⏭</button></div>
       <div id="timeline" class="timeline"></div>
     </div>
-  </section>
+  </div>
+  <div class="col">
+    <div class="panel">
+      <h2>AI 建議 <span id="aiwho" class="tag"></span></h2>
+      <div class="cfg">
+        <select id="ai" title="分析用的 AI"></select>
+        <select id="sims" title="每次分析的模擬次數"><option value="32">32 次模擬</option><option value="64" selected>64 次模擬</option><option value="128">128 次模擬</option><option value="256">256 次模擬</option></select>
+        <select id="worlds" title="AI 只知道對手手牌張數時，把對手手牌和牌庫重新發牌 N 次、各搜尋一次再平均（PIMC）"><option value="4" selected>看不到對手手牌（PIMC×4）</option><option value="8">看不到對手手牌（PIMC×8）</option><option value="0">看得到對手手牌</option></select>
+      </div>
+      <div class="ctl">
+        <button onclick="analyse()">分析目前局面</button>
+        <button class="go" onclick="followBest()" id="followBtn" disabled>照 AI 建議走</button>
+        <button onclick="aiStep(false)">AI 走一步</button>
+        <button onclick="aiStep(true)">AI 走完這回合</button>
+        <button onclick="autoPlay()" id="autoBtn">自動對打</button>
+      </div>
+      <div id="analysis"></div>
+      <div id="err" class="err"></div>
+    </div>
+    <div class="panel">
+      <h2>合法動作 <span class="tag" id="legalCount"></span><span class="muted small grow">點一下＝手動走這步；滑鼠移上去會在場上標出來</span></h2>
+      <div id="legal"></div>
+    </div>
+    <details class="panel" id="freePanel" style="display:none" open>
+      <summary>自由出牌 <span class="tag" id="freeWho"></span></summary>
+      <div class="muted small" style="margin:4px 0 6px">把任何一張卡加入這方手牌，再到上方「合法動作」打出它；效果照遊戲規則處理。</div>
+      <div class="ctl">
+        <input id="freeSearch" type="search" placeholder="搜尋中文或英文卡名" style="flex:1;min-width:150px">
+        <select id="freeScope"><option value="deck">這套牌組</option><option value="nation">兩國全部卡</option></select>
+      </div>
+      <div class="ctl" style="margin-top:6px">
+        <span class="muted small">指揮點</span>
+        <button onclick="editOp({kind:'kredits',value:VIEW.players[freeSide()].kredits-1})">−1</button>
+        <button onclick="editOp({kind:'kredits',value:VIEW.players[freeSide()].kredits+1})">+1</button>
+        <button onclick="editOp({kind:'clear'})">清空手牌</button>
+      </div>
+      <div id="freeList" class="freelist"></div>
+    </details>
+  </div>
 </main>
 <div class="tip" id="tip"></div>
 <script>
-let META=null, VIEW=null, ANALYSIS=null, MAINLINE=null, STOP=false;
+let META=null, VIEW=null, ANALYSIS=null, MAINLINE=null, STOP=false, FREECARDS=null;
 const $=id=>document.getElementById(id);
 const pct=x=>x==null?'—':(x*100).toFixed(0)+'%';
+const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+const KIND={play:'出牌',attack:'攻擊',move:'移動',ability:'能力',pass:'結束',other:'其他'};
 
 async function api(path, body={}){
   body.hide=$('hide').checked?'p2':null;
@@ -149,126 +228,179 @@ async function guard(fn){$('err').textContent='';busy(true);try{await fn()}catch
 
 async function init(){
   META=await api('/api/meta');
-  for(const id of ['d1','d2']) $(id).innerHTML=META.decks.map(d=>`<option value="${d.name}">${d.name}（${d.nation}${d.ally?'＋'+d.ally:''}）</option>`).join('');
+  for(const id of ['d1','d2']) $(id).innerHTML=META.decks.map(d=>`<option value="${esc(d.name)}">${esc(d.name)}（${esc(d.nation)}${d.ally?'＋'+esc(d.ally):''}）</option>`).join('');
   $('d2').selectedIndex=1;
   const ctrl=`<option value="human">人工操作</option>`+Object.entries(META.ais).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
-  $('c1').innerHTML=ctrl; $('c2').innerHTML=ctrl; $('c2').value='human';
+  $('c1').innerHTML=ctrl; $('c2').innerHTML=ctrl; $('c1').value='human'; $('c2').value='human';
   $('ai').innerHTML=Object.entries(META.ais).filter(([k])=>k!=='rule').map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
-  $('ai').value=META.ais.net_mcts?'heuristic_mcts':'heuristic_mcts';
-  $('hide').onchange=()=>guard(async()=>render(await api('/api/view')));
+  $('ai').value='heuristic_mcts';
+  $('hide').onchange=()=>VIEW&&guard(async()=>render(await api('/api/view')));
 }
 async function newGame(){await guard(async()=>{MAINLINE=null;ANALYSIS=null;render(await api('/api/new',{p1:$('d1').value,p2:$('d2').value,seed:+$('seed').value}));if(freeSide()&&$('freeClear').checked)render(await api('/api/edit',{op:{kind:'clear',player:freeSide()}}));FREECARDS=null;await loadFree();remember();await afterMove();})}
 
-function cardBox(c, unit){
-  const stats = unit ? `<span class="st">${c.atk}/${c.def}</span>` : (c.attack!=null?`<span>${c.attack}/${c.defense}</span>`:`<span>${c.type}</span>`);
-  const tip = `${c.zh}（${c.en}）\n${c.nation}・${c.type}・${c.kredits??'?'} K${c.attack!=null?`・${c.attack}/${c.defense}`:''}\n${c.text||''}`;
-  const isNew = unit && c.status && c.status.deployed_this_turn;
-  return `<div class="card${isNew?' new':''}" data-tip="${tip.replace(/"/g,'&quot;')}">${c.kredits!=null?`<span class="k">${c.kredits}</span>`:''}
-    <div class="n">${c.zh}</div><div class="e">${c.en}</div><div class="m"><span>${unit?c.type:c.type}</span>${stats}</div></div>`;
+/* ── board ── */
+function flagsOf(u, ready){
+  const s=u.status||{}, f=[];
+  if(ready) f.push('<span class="ready">可行動</span>');
+  if(s.deployed_this_turn) f.push('<span>剛部署</span>');
+  if(s.pinned) f.push('<span>被釘住</span>');
+  if(s.suppressed) f.push('<span>被壓制</span>');
+  if(s.veteran) f.push('<span>老兵</span>');
+  if(s.covert) f.push('<span>隱蔽</span>');
+  return f.length?`<div class="flags">${f.join('')}</div>`:'';
 }
-function sideBox(pid){
-  const p=VIEW.players[pid], cur=VIEW.current===pid && !VIEW.outcome;
-  const sup=p.units.filter(u=>u.position!=='frontline').map(u=>cardBox(u,true)).join('')||'<span class="muted small">（空）</span>';
-  const hand=p.hand.length?p.hand.map((c,i)=>freeSide()===pid?`<div style="position:relative">${cardBox(c,false)}<button title="從手牌移除" onclick="editOp({kind:'remove',slot:${i}})" style="position:absolute;top:-8px;right:-6px;padding:0 6px;border-radius:999px;font-size:12px">✕</button></div>`:cardBox(c,false)).join(''):`<div class="hidden-hand">手牌 ${p.hand_count} 張（已隱藏）</div>`;
-  const hq=Math.max(0,p.hq);
-  const head=`<div class="head"><span class="who">${p.label}</span>${cur?'<span class="turn-mark">輪到這方</span>':''}
-    <span>總部 <b>${p.hq}</b>/${p.hq_max}<span class="hqbar"><i style="width:${100*hq/p.hq_max}%"></i></span></span>
-    <span>指揮點 <b>${p.kredits}</b>/${p.max_kredits}</span><span class="muted">手牌 ${p.hand_count}・牌庫 ${p.deck_left}${p.countermeasures?`・反制 ${p.countermeasures}`:''}</span>
-    <span class="muted small" title="人工盤面評分（-1～1，這一方的觀點）">盤面評分 ${p.heuristic>0?'+':''}${p.heuristic}</span></div>`;
-  const handBlock=`<div class="zone">手牌</div><div class="row">${hand}</div>`;
-  const supBlock=`<div class="zone">支援線</div><div class="row">${sup}</div>`;
-  return `<div class="side ${pid}">${head}${pid==='p2'?handBlock+supBlock:supBlock+handBlock}</div>`;
+function tipOf(c){return `${c.zh}（${c.en}）\n${c.nation}・${c.type}・${c.kredits??'?'} K${c.attack!=null?`・${c.attack}/${c.defense}`:''}\n${c.text||''}`}
+function unitCard(u, owner, ready){
+  return `<div class="card unit ${owner}" data-uid="${esc(u.id)}" data-tip="${esc(tipOf(u))}">
+    <div class="top">${u.kredits!=null?`<span class="k">${u.kredits}</span>`:''}<div><div class="n">${esc(u.zh)}</div><div class="e">${esc(u.en)}</div></div></div>
+    <div class="m"><span>${esc(u.type)}</span><span class="ad"><span class="a">${u.atk}</span><span class="d">${u.def}</span></span></div>${flagsOf(u,ready)}</div>`;
+}
+function handCard(c, pid, i){
+  const x=freeSide()===pid?`<button class="x" title="從手牌移除" onclick="editOp({kind:'remove',slot:${i}})">✕</button>`:'';
+  return `<div class="card small" data-cid="${esc(c.id)}" data-tip="${esc(tipOf(c))}">${x}
+    <div class="top">${c.kredits!=null?`<span class="k">${c.kredits}</span>`:''}<div><div class="n">${esc(c.zh)}</div><div class="e">${esc(c.en)}</div></div></div>
+    <div class="m"><span>${esc(c.type)}</span>${c.attack!=null?`<span class="ad"><span class="a">${c.attack}</span><span class="d">${c.defense}</span></span>`:''}</div></div>`;
+}
+function pbar(pid){
+  const p=VIEW.players[pid], cur=VIEW.current===pid&&!VIEW.outcome, hq=Math.max(0,p.hq);
+  let pips=''; for(let i=0;i<Math.max(p.max_kredits,p.kredits);i++) pips+=`<i class="${i<p.kredits?'on':''}"></i>`;
+  return `<div class="pbar ${pid}${cur?' cur':''}"><span class="who">${esc(p.label)}</span>
+    <span class="hq" data-hq="hq:${pid}" title="總部">總部 <b>${p.hq}</b><span class="hqbar"><i style="width:${100*hq/p.hq_max}%"></i></span></span>
+    <span class="kred" title="指揮點 ${p.kredits}/${p.max_kredits}">${pips}<span class="stat" style="margin-left:4px">${p.kredits}/${p.max_kredits}</span></span>
+    <span class="stat">手牌 ${p.hand_count}・牌庫 ${p.deck_left}${p.countermeasures?`・反制 ${p.countermeasures}`:''}</span>
+    <span class="stat" title="人工盤面評分（-1～1，這一方的觀點）">評分 ${p.heuristic>0?'+':''}${p.heuristic}</span></div>`;
+}
+function handRow(pid){
+  const p=VIEW.players[pid];
+  const body=p.hand.length?`<div class="row">${p.hand.map((c,i)=>handCard(c,pid,i)).join('')}</div>`:`<div class="hidden-hand">${p.hand_count?`手牌 ${p.hand_count} 張（已隱藏）`:'（沒有手牌）'}</div>`;
+  return `<div class="hand"><div class="lt">${pid==='p1'?'P1':'P2'} 手牌</div>${body}</div>`;
+}
+function lane(cls,title,units){
+  return `<div class="lane ${cls}"><div class="lt">${title}</div><div class="row">${units||'<span class="empty">（空）</span>'}</div></div>`;
 }
 function render(v){
   VIEW=v;
-  const front=['p2','p1'].flatMap(pid=>VIEW.players[pid].units.filter(u=>u.position==='frontline').map(u=>({u,pid})));
-  const owner=front.length?VIEW.players[front[0].pid].label:'無人控制';
-  $('board').innerHTML=`<div class="muted small" style="margin-bottom:6px">第 ${v.turn} 回合・第 ${v.step} 步・種子 ${v.seed}</div>`+sideBox('p2')+
-    `<div class="front"><div class="zone">前線（目前：${owner}）</div><div class="row">${front.map(x=>cardBox(x.u,true)).join('')||'<span class="muted small">（空）</span>'}</div></div>`+sideBox('p1');
-  $('banner').innerHTML=v.outcome?`<div class="banner">對局結束：${v.outcome}</div>`:'';
+  const ready=new Set(v.legal.map(a=>a.src).filter(Boolean));
+  const us=(pid,pos)=>v.players[pid].units.filter(u=>(u.position==='frontline')===(pos==='front')).map(u=>unitCard(u,pid,ready.has(u.id))).join('');
+  const frontUnits=us('p2','front')+us('p1','front');
+  const fOwner=['p2','p1'].find(pid=>v.players[pid].units.some(u=>u.position==='frontline'));
+  $('board').style.display='flex';
+  $('board').innerHTML=pbar('p2')+handRow('p2')+lane('p2','P2 支援線',us('p2','sup'))+
+    lane('front',`前線${fOwner?`（${v.players[fOwner].label} 控制）`:'（無人控制）'}`,frontUnits)+
+    lane('p1','P1 支援線',us('p1','sup'))+pbar('p1')+handRow('p1');
+  const cur=v.players[v.current];
+  $('status').innerHTML=v.outcome?`<span class="turn">第 ${v.turn} 回合</span><span class="end">對局結束：${esc(v.outcome)}</span>`:
+    `<span class="turn">第 ${v.turn} 回合</span><span class="chip" style="background:var(--${v.current})">輪到 ${esc(cur.label)}</span>
+     <span class="muted small">第 ${v.step} 步・種子 ${v.seed}・控制：${esc(($(v.current==='p1'?'c1':'c2').selectedOptions[0]||{}).text||'')}</span>`;
+  // legal actions, grouped by kind
   $('legalCount').textContent=v.legal.length+' 個';
-  $('legal').innerHTML=v.legal.map(a=>`<button class="k-${a.kind}" onclick="play(${a.index})">${a.text}</button>`).join('')||'<span class="muted small">沒有可走的動作</span>';
+  const groups={}; v.legal.forEach(a=>(groups[a.kind]=groups[a.kind]||[]).push(a));
+  $('legal').innerHTML=Object.keys(KIND).filter(k=>groups[k]).map(k=>`<div class="legal-group"><div class="gt">${KIND[k]}（${groups[k].length}）</div><div class="actions">${
+    groups[k].map(a=>`<button class="k-${a.kind}" ${hl(a)} onclick="play(${a.index})">${esc(a.text)}</button>`).join('')}</div></div>`).join('')||'<span class="muted small">沒有可走的動作</span>';
   renderTimeline(); renderFree();
-  if(!ANALYSIS) {$('analysis').innerHTML='<span class="muted small">按「分析目前局面」，看 AI 對每個合法動作的評估。</span>'; $('followBtn').disabled=true;}
+  if(!ANALYSIS){$('analysis').innerHTML='<div class="muted small" style="margin-top:8px">按「分析目前局面」，看 AI 對每個合法動作的評估。</div>';$('followBtn').disabled=true;$('aiwho').textContent='';}
 }
+/* hover an action → highlight what it touches on the board */
+function hl(a){return `data-src="${esc(a.src||'')}" data-tgt="${esc(a.tgt||'')}" data-card="${esc(a.card||'')}"`}
+function clearHl(){document.querySelectorAll('.hl-src,.hl-tgt').forEach(e=>e.classList.remove('hl-src','hl-tgt'))}
+document.addEventListener('mouseover',e=>{
+  const t=e.target.closest('[data-src],[data-tgt],[data-card]'); clearHl(); if(!t) return;
+  const {src,tgt,card}=t.dataset;
+  if(src) document.querySelectorAll(`[data-uid="${CSS.escape(src)}"]`).forEach(x=>x.classList.add('hl-src'));
+  if(card){const h=document.querySelector(`.hand [data-cid="${CSS.escape(card)}"]`); if(h) h.classList.add('hl-src');}
+  if(tgt){ if(tgt.startsWith('hq:')) document.querySelectorAll(`[data-hq="${tgt}"]`).forEach(x=>x.classList.add('hl-tgt'));
+           else document.querySelectorAll(`[data-uid="${CSS.escape(tgt)}"]`).forEach(x=>x.classList.add('hl-tgt')); }
+});
+
+/* ── timeline ── */
 function renderTimeline(){
   const h=VIEW.history, ml=MAINLINE, n=VIEW.step;
   let html=`<div class="tl ${n===0?'cur':''}" onclick="goto(0)">開局</div>`;
-  h.forEach((s,i)=>{html+=`<div class="tl ${s.player} ${i+1===n?'cur':''}" onclick="goto(${i+1})"><b>${i+1}.</b> 第 ${s.turn} 回合 ${s.label}：${s.action} <span class="tag">${s.by}</span>${s.effects.length?`<div class="fx">${s.effects.join('；')}</div>`:''}</div>`});
-  if(ml && ml.history.length>n && isPrefix()) ml.history.slice(n).forEach((s,j)=>{html+=`<div class="tl ${s.player} future" onclick="forwardTo(${n+j+1})"><b>${n+j+1}.</b> 第 ${s.turn} 回合 ${s.label}：${s.action} <span class="tag">${s.by}</span></div>`});
-  $('timeline').innerHTML=html;
-  const cur=$('timeline').querySelector('.cur'); if(cur) cur.scrollIntoView({block:'nearest'});
+  h.forEach((s,i)=>{html+=`<div class="tl ${s.player} ${s.op?'edit':''} ${i+1===n?'cur':''}" onclick="goto(${i+1})"><b>${i+1}.</b> 第 ${s.turn} 回合 ${esc(s.label)}：${esc(s.action)} <span class="tag">${esc(s.by)}</span>${s.effects.length?`<div class="fx">${esc(s.effects.join('；'))}</div>`:''}</div>`});
+  if(ml && ml.history.length>n && isPrefix()) ml.history.slice(n).forEach((s,j)=>{html+=`<div class="tl ${s.player} future" onclick="forwardTo(${n+j+1})"><b>${n+j+1}.</b> 第 ${s.turn} 回合 ${esc(s.label)}：${esc(s.action)}</div>`});
+  const box=$('timeline'); box.innerHTML=html;
+  const cur=box.querySelector('.cur'); if(cur) box.scrollTop=Math.max(0,cur.offsetTop-box.offsetTop-box.clientHeight/2);
   $('fwd').disabled=!(ml && isPrefix() && ml.history.length>n);
 }
 const key=s=>JSON.stringify([s.index,s.op||null]);
 function isPrefix(){const a=VIEW.history,b=MAINLINE.history;return a.length<=b.length && a.every((s,i)=>key(s)===key(b[i]))}
 function remember(){ if(!MAINLINE || !isPrefix() || VIEW.history.length>MAINLINE.history.length) MAINLINE={history:VIEW.history.slice()}; }
-
 async function play(index,by){await guard(async()=>{ANALYSIS=null;render(await api('/api/play',{index,by:by||'手動'}));remember();await afterMove();})}
-async function goto(step){await guard(async()=>{remember();ANALYSIS=null;render(await api('/api/goto',{step}));if($('auto').checked&&!VIEW.outcome)await analyse(true);})}
-async function forwardTo(step){await guard(async()=>{ANALYSIS=null;let v=VIEW;while(v.step<step){const e=MAINLINE.history[v.step];v=await api('/api/apply',{entry:{index:e.index,op:e.op,by:e.by}})}render(v);if($('auto').checked&&!VIEW.outcome)await analyse(true);})}
-async function nav(d){ if(d<0){ if(VIEW.step>0) await goto(VIEW.step-1);} else if(MAINLINE&&isPrefix()&&MAINLINE.history.length>VIEW.step) await forwardTo(VIEW.step+1); }
+async function goto(step){await guard(async()=>{remember();ANALYSIS=null;render(await api('/api/goto',{step}));await afterMove();})}
+async function forwardTo(step){await guard(async()=>{ANALYSIS=null;let v=VIEW;while(v.step<step){const e=MAINLINE.history[v.step];v=await api('/api/apply',{entry:{index:e.index,op:e.op,by:e.by}})}render(v);await afterMove();})}
+async function nav(d){ if(!VIEW) return; if(d<0){ if(VIEW.step>0) await goto(VIEW.step-1);} else if(MAINLINE&&isPrefix()&&MAINLINE.history.length>VIEW.step) await forwardTo(VIEW.step+1); }
 async function navTurn(d){
+  if(!VIEW) return;
   const all=(MAINLINE&&isPrefix())?MAINLINE.history:VIEW.history, n=VIEW.step, turnOf=i=>i===0?0:all[i-1].turn;
   if(d<0){let i=n-1;while(i>0&&turnOf(i)===turnOf(n))i--; while(i>0&&turnOf(i-1)===turnOf(i))i--; await goto(Math.max(0,i));}
   else{let i=n;while(i<all.length&&all[i].turn===(all[n]||{}).turn)i++; if(i>n) await forwardTo(Math.min(i,all.length));}
 }
 async function afterMove(){ if(VIEW && !VIEW.outcome && $('auto').checked) await analyse(true); }
+
+/* ── AI analysis ── */
 async function analyse(inner){
   const run=async()=>{
     if(!VIEW||VIEW.outcome) return;
-    $('analysis').innerHTML='<span class="muted small">搜尋中…</span>';
+    $('analysis').innerHTML='<div class="muted small" style="margin-top:8px">搜尋中…</div>';
     ANALYSIS=await api('/api/analyse',{ai:$('ai').value,simulations:+$('sims').value,worlds:+$('worlds').value});
     renderAnalysis();
   };
   inner?await run():await guard(run);
 }
 function renderAnalysis(){
-  const a=ANALYSIS, s=a.summary||{}; $('aiwho').textContent=(s.ai||'')+(s.simulations?`・${s.simulations} 次模擬`:'')+(s.worlds?`・PIMC ${s.worlds} 個世界`:(s.simulations?'・完全資訊':''));
+  const a=ANALYSIS, s=a.summary||{};
+  $('aiwho').textContent=(s.simulations?`${s.simulations} 次模擬`:'')+(s.worlds?`・PIMC×${s.worlds}`:(s.simulations?'・完全資訊':''))+(s.seconds!=null?`・${s.seconds}s`:'');
   const hasV=a.rows.some(r=>r.visits!=null), hasW=a.rows.some(r=>r.winrate!=null), hasP=a.rows.some(r=>r.prior!=null);
   const best=a.rows.find(r=>r.index===a.best);
-  let html=`<div class="summary"><span>${s.player||''} 的建議：<b>${best?best.text:'—'}</b></span>${s.winrate!=null?`<span>目前評估 <b>${pct(s.winrate)}</b></span>`:''}<span class="muted small">${s.seconds}s</span></div>`;
-  html+=`<table><tr><th>動作</th>${hasV?'<th>搜尋佔比</th>':''}${hasW?'<th class="num" title="搜尋後這一步的平均局面評估，換算成 0～100%（50%＝均勢）。網路版本接近勝率，人工評分版本只適合互相比較。">走這步後評估</th>':''}${hasP?'<th class="num" title="網路（或人工評分）一開始給的機率">先驗</th>':''}<th class="num" title="走完這一步後的人工盤面評分（-1～1）">盤面評分</th></tr>`;
-  a.rows.slice(0,15).forEach(r=>{html+=`<tr class="clickable ${r.index===a.best?'best':''}" onclick="play(${r.index},'手動（依分析表）')"><td>${r.text}</td>
+  let html=`<div class="summary"><span class="muted small">${esc(s.player||'')} 建議</span><span class="what">${best?esc(best.text):'—'}</span>${s.winrate!=null?`<span class="ev">局面評估 <b>${pct(s.winrate)}</b></span>`:''}</div>`;
+  html+=`<table><tr><th>動作</th>${hasV?'<th>搜尋佔比</th>':''}${hasW?'<th class="num" title="搜尋後這一步的平均局面評估，換算成 0～100%（50%＝均勢）。網路版本接近勝率，人工評分版本只適合互相比較。">走後評估</th>':''}${hasP?'<th class="num" title="搜尋前，網路（或人工評分）給這一步的機率">先驗</th>':''}<th class="num" title="走完這一步後的人工盤面評分（-1～1）">盤面評分</th></tr>`;
+  a.rows.slice(0,12).forEach(r=>{html+=`<tr class="clickable ${r.index===a.best?'best':''}" ${hl(r)} onclick="play(${r.index},'手動（依分析表）')"><td>${esc(r.text)}</td>
     ${hasV?`<td><span class="bar"><i style="width:${(r.visits||0)*100}%"></i></span> <span class="small">${pct(r.visits)}</span></td>`:''}
     ${hasW?`<td class="num">${pct(r.winrate)}</td>`:''}${hasP?`<td class="num">${r.prior==null?'—':pct(r.prior)}</td>`:''}
     <td class="num">${r.heuristic==null?'—':(r.heuristic>0?'+':'')+r.heuristic.toFixed(2)}</td></tr>`});
-  if(a.rows.length>15) html+=`<tr><td colspan="5" class="muted small">另有 ${a.rows.length-15} 個動作（評分較低）</td></tr>`;
+  if(a.rows.length>12) html+=`<tr><td colspan="5" class="muted small">另有 ${a.rows.length-12} 個動作（評估較低）</td></tr>`;
   html+='</table>'; $('analysis').innerHTML=html; $('followBtn').disabled=a.best==null;
 }
 async function followBest(){ if(ANALYSIS&&ANALYSIS.best!=null) await play(ANALYSIS.best,($('ai').selectedOptions[0]||{}).text||'AI'); }
 function moverAI(){const c=$(VIEW.current==='p1'?'c1':'c2').value;return c==='human'?$('ai').value:c}
-async function aiStep(untilTurnEnd){await guard(async()=>{ANALYSIS=null;render(await api('/api/ai_step',{ai:moverAI(),until_turn_end:untilTurnEnd,simulations:+$('sims').value,worlds:+$('worlds').value}));remember();if($('auto').checked&&!VIEW.outcome)await analyse(true);})}
+async function aiStep(untilTurnEnd){ if(!VIEW) return; await guard(async()=>{ANALYSIS=null;render(await api('/api/ai_step',{ai:moverAI(),until_turn_end:untilTurnEnd,simulations:+$('sims').value,worlds:+$('worlds').value}));remember();await afterMove();})}
 async function autoPlay(){
+  if(!VIEW) return;
   if($('autoBtn').dataset.on){STOP=true;return}
   $('autoBtn').dataset.on='1';$('autoBtn').textContent='停止';STOP=false;$('err').textContent='';
   try{ while(VIEW&&!VIEW.outcome&&!STOP){
-      const c=$(VIEW.current==='p1'?'c1':'c2').value; if(c==='human') break;
-      ANALYSIS=null; render(await api('/api/ai_step',{ai:c,until_turn_end:true,simulations:+$('sims').value,worlds:+$('worlds').value})); remember(); }
-    if(VIEW&&!VIEW.outcome&&$('auto').checked) await analyse(true);
+      ANALYSIS=null; render(await api('/api/ai_step',{ai:moverAI(),until_turn_end:true,simulations:+$('sims').value,worlds:+$('worlds').value})); remember(); }
+    await afterMove();
   }catch(e){$('err').textContent=e.message}
-  delete $('autoBtn').dataset.on;$('autoBtn').textContent='自動對打到結束';
+  delete $('autoBtn').dataset.on;$('autoBtn').textContent='自動對打';
 }
-let FREECARDS=null;
+
+/* ── free play ── */
 function freeSide(){return $('free').value}
-async function loadFree(){ if(!freeSide()||!VIEW){FREECARDS=null;return} FREECARDS=(await api('/api/cards',{player:freeSide(),scope:$('freeScope').value})).cards; renderFree(); }
+async function loadFree(){ if(!freeSide()||!VIEW){FREECARDS=null;renderFree();return} FREECARDS=(await api('/api/cards',{player:freeSide(),scope:$('freeScope').value})).cards; renderFree(); }
 function renderFree(){
-  const side=freeSide(); $('freePanel').style.display=side&&VIEW?'block':'none'; if(!side||!VIEW) return;
-  $('freeWho').textContent=VIEW.players[side].label+(VIEW.current===side?'・輪到這方':'');
+  const side=freeSide(), panel=$('freePanel'); panel.style.display=side&&VIEW?'block':'none'; if(!side||!VIEW) return;
+  const mine=VIEW.current===side; $('freeWho').textContent=VIEW.players[side].label+(mine?'・輪到這方':'');
+  if(mine) panel.open=true;
   if(!FREECARDS){$('freeList').innerHTML='<span class="muted small">載入中…</span>';return}
   const q=$('freeSearch').value.trim().toLowerCase();
   const rows=FREECARDS.filter(c=>!q||c.zh.toLowerCase().includes(q)||c.en.toLowerCase().includes(q)).slice(0,80);
-  $('freeList').innerHTML=rows.map(c=>`<button data-tip="${(c.zh+'（'+c.en+'）\n'+c.type+'・'+(c.kredits??'?')+' K'+(c.attack!=null?'・'+c.attack+'/'+c.defense:'')+'\n'+(c.text||'')).replace(/"/g,'&quot;')}" onclick="editOp({kind:'add',card_id:'${c.id}'})">
-    <b>${c.kredits??'?'}K</b>　${c.zh} <span class="muted small">${c.en}・${c.type}${c.attack!=null?'・'+c.attack+'/'+c.defense:''}${$('freeScope').value==='deck'?'・牌庫剩 '+c.in_deck:''}</span></button>`).join('')||'<span class="muted small">沒有符合的卡</span>';
+  $('freeList').innerHTML=rows.map(c=>`<button data-tip="${esc(tipOf(c))}" onclick="editOp({kind:'add',card_id:'${esc(c.id)}'})"><b>${c.kredits??'?'}K</b>　${esc(c.zh)} <span class="muted small">${esc(c.type)}${c.attack!=null?'・'+c.attack+'/'+c.defense:''}${$('freeScope').value==='deck'?'・牌庫剩 '+c.in_deck:''}</span></button>`).join('')||'<span class="muted small">沒有符合的卡</span>';
 }
 async function editOp(op){await guard(async()=>{op.player=freeSide();ANALYSIS=null;render(await api('/api/edit',{op}));remember();await loadFree();})}
-async function saveRecord(){await guard(async()=>{const r=await api('/api/record');const blob=new Blob([JSON.stringify(r,null,1)],{type:'application/json'});
+
+/* ── records ── */
+async function saveRecord(){ if(!VIEW) return; await guard(async()=>{const r=await api('/api/record');const blob=new Blob([JSON.stringify(r,null,1)],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`kards_${r.decks.join('_vs_')}_seed${r.seed}.json`;a.click();})}
 async function loadRecord(input){const f=input.files[0];if(!f)return;const record=JSON.parse(await f.text());input.value='';
-  await guard(async()=>{const v=await api('/api/load',{record});MAINLINE={history:v.history.slice()};ANALYSIS=null;render(await api('/api/goto',{step:0}));});}
-// tooltip
+  await guard(async()=>{const v=await api('/api/load',{record});MAINLINE={history:v.history.slice()};ANALYSIS=null;render(await api('/api/goto',{step:0}));await loadFree();});}
+
+/* tooltip + misc */
 document.addEventListener('mousemove',e=>{const t=e.target.closest('[data-tip]'),tip=$('tip');if(!t){tip.style.display='none';return}
-  tip.textContent=t.dataset.tip;tip.style.display='block';tip.style.left=Math.min(e.clientX+14,innerWidth-300)+'px';tip.style.top=(e.clientY+14)+'px'});
+  tip.textContent=t.dataset.tip;tip.style.display='block';tip.style.left=Math.min(e.clientX+14,innerWidth-320)+'px';tip.style.top=Math.min(e.clientY+14,innerHeight-160)+'px'});
+document.addEventListener('click',e=>{if(!e.target.closest('#settings')&&!e.target.closest('header')) $('settings').classList.remove('open')});
+document.addEventListener('keydown',e=>{ if(e.target.matches('input,select')) return;
+  if(e.key==='ArrowLeft') nav(-1); else if(e.key==='ArrowRight') nav(1); });
 $('free').onchange=()=>guard(loadFree); $('freeScope').onchange=()=>guard(loadFree); $('freeSearch').oninput=renderFree;
 init().catch(e=>{$('err').textContent=e.message});
 </script>

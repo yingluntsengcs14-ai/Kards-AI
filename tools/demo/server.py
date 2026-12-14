@@ -145,6 +145,19 @@ class Session:
         return type(action).__name__
 
     @staticmethod
+    def refs(state, action) -> dict:
+        """What an action touches, so the page can highlight it on the board:
+        src = acting unit id, card = hand card id, tgt = unit id or 'hq:<pid>'."""
+        mover = state.current_player; enemy = "p2" if mover == "p1" else "p1"
+        if isinstance(action, PlayCardAction):
+            return {"card": action.card_id, "tgt": action.target_unit_id}
+        if isinstance(action, AttackAction):
+            return {"src": action.attacker_id, "tgt": action.target_unit_id or f"hq:{enemy}"}
+        if isinstance(action, (MoveUnitAction, UseAbilityAction)):
+            return {"src": action.unit_id}
+        return {}
+
+    @staticmethod
     def kind(action) -> str:
         return {PlayCardAction: "play", AttackAction: "attack", MoveUnitAction: "move",
                 UseAbilityAction: "ability", PassAction: "pass"}.get(type(action), "other")
@@ -261,7 +274,7 @@ class Session:
         players = {}
         for pid, player in state.players.items():
             deck = self.decks[0 if pid == "p1" else 1]
-            units = [{"id": u.instance_id, **self.catalog.info(u.card_id), "atk": u.attack, "def": u.defense,
+            units = [{**self.catalog.info(u.card_id), "id": u.instance_id, "card_id": u.card_id, "atk": u.attack, "def": u.defense,
                       "position": u.position, "status": {k: v for k, v in u.status.items() if isinstance(v, (bool, int, str)) and v}}
                      for u in player.units]
             players[pid] = {
@@ -282,7 +295,7 @@ class Session:
         return {
             "turn": state.turn_number, "current": state.current_player, "status": status, "outcome": outcome,
             "players": players,
-            "legal": [{"index": i, "text": self.describe(state, a), "kind": self.kind(a)} for i, a in enumerate(legal)],
+            "legal": [{"index": i, "text": self.describe(state, a), "kind": self.kind(a), **self.refs(state, a)} for i, a in enumerate(legal)],
             "history": self.history, "step": len(self.history), "seed": self.seed,
         }
 
@@ -318,7 +331,7 @@ class Brains:
             return {"rows": [], "best": None}
         t = time.time()
         heur = action_scores(state, pid, legal, self.catalog.cards)
-        rows = [{"index": i, "text": session.describe(state, a), "kind": session.kind(a),
+        rows = [{"index": i, "text": session.describe(state, a), "kind": session.kind(a), **session.refs(state, a),
                  "heuristic": None if h == -math.inf else round(h, 3)} for i, (a, h) in enumerate(zip(legal, heur))]
         summary = {"ai": AI_KINDS.get(kind, kind), "player": session.label(pid)}
         if kind in ("heuristic_mcts", "net_mcts"):
