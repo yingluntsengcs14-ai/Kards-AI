@@ -36,7 +36,7 @@ from ai.heuristic import action_scores, evaluate as heuristic_value  # noqa: E40
 from simulator.actions.action import (  # noqa: E402
     AttackAction, MoveUnitAction, MulliganAction, PassAction, PlayCardAction, UseAbilityAction,
 )
-from simulator.cards.deck_code import load_meta_decks  # noqa: E402
+from simulator.cards.deck_code import Deck, load_meta_decks  # noqa: E402
 from simulator.cards.loader import CardDatabase  # noqa: E402
 from simulator.core.game import Simulator  # noqa: E402
 
@@ -88,12 +88,47 @@ class Catalog:
 
 
 # ── one game session with a snapshot per step (for rewinding) ─────────────
+MAIN_NATIONS = ("Germany", "Britain", "Soviet", "USA", "Japan")
+ALLY_NATIONS = ("France", "Italy", "Poland", "Finland", "Anzac", "Germany", "Britain", "Soviet", "USA", "Japan")
+COPY_LIMIT = {"Standard": 4, "Limited": 3, "Special": 2, "Elite": 1}
+
+
+def collectible(catalog: "Catalog", nation: str) -> list:
+    return [c for c in catalog.cards if c.nation == nation and not c.reserved and not c.is_token
+            and not c.spawnable and c.set != "OnlySpawnable"]
+
+
+def nation_deck(catalog: "Catalog", main: str, ally: str | None, seed: int, size: int = 39, ally_max: int = 12) -> Deck:
+    """A stand-in deck for an opponent whose list we do not know: random
+    collectible cards of its two nations under the copy limits. It only feeds
+    the engine (draws) and PIMC's guesses; what the opponent actually plays is
+    entered by hand (free play)."""
+    import random
+    rng = random.Random(seed)
+    cards: list[str] = []
+    def fill(pool, count):
+        bag = [c.id for c in pool for _ in range(min(2, COPY_LIMIT.get(c.rarity, 1)))]
+        rng.shuffle(bag); cards.extend(bag[:count])
+    if ally and ally != main:
+        fill(collectible(catalog, ally), ally_max)
+    fill(collectible(catalog, main), size - len(cards))
+    name = f"{NATION_ZH.get(main, main)}{'＋' + NATION_ZH.get(ally, ally) if ally else ''}（未知牌組）"
+    return Deck(name=name, main_nation=main, ally_nation=ally, cards=tuple(cards))
+
+
+def deck_spec(deck: Deck) -> dict:
+    return {"name": deck.name, "main": deck.main_nation, "ally": deck.ally_nation, "cards": list(deck.cards)}
+
+
 class Session:
-    def __init__(self, catalog: Catalog, deck_names: tuple[str, str], seed: int) -> None:
+    def __init__(self, catalog: Catalog, decks: tuple, seed: int, ours: str = "p1") -> None:
+        """decks: (p1 deck, p2 deck), each a meta-deck name or a Deck.
+        ours: the seat of 我方 (p1 moves first)."""
         self.catalog = catalog
-        decks = {deck.name: deck for deck in load_meta_decks(catalog.cards)}
-        self.decks = (decks[deck_names[0]], decks[deck_names[1]])
+        meta = {deck.name: deck for deck in load_meta_decks(catalog.cards)}
+        self.decks = tuple(meta[d] if isinstance(d, str) else d for d in decks)
         self.seed = seed
+        self.ours = ours
         env = Simulator(catalog.cards, record_replay=False)
         env.reset(self.decks[0].cards, self.decks[1].cards,
                   nations=(self.decks[0].main_nation, self.decks[1].main_nation),
@@ -102,9 +137,12 @@ class Session:
         self.snapshots = [env.state.clone()]   # state before step i
         self.history: list[dict] = []          # step i: who, action text, legal index, effects
 
+    def side(self, pid: str) -> str:
+        return "我方" if pid == self.ours else "對手"
+
     def label(self, pid: str) -> str:
         deck = self.decks[0 if pid == "p1" else 1]
-        return f"{'P1' if pid == 'p1' else 'P2'}（{deck.name}）"
+        return f"{self.side(pid)}（{deck.name}）"
 
     # unit / action naming
     def _unit(self, state, unit_id: str | None) -> str:
@@ -113,7 +151,7 @@ class Session:
         for player in state.players.values():
             for unit in player.units:
                 if unit.instance_id == unit_id:
-                    side = "P1" if unit.owner_id == "p1" else "P2"
+                    side = self.side(unit.owner_id)
                     return f"{side} {self.catalog.zh(unit.card_id)}（{unit.attack}/{unit.defense}）"
         return unit_id
 
@@ -227,6 +265,30 @@ class Session:
             if card_id in player.deck:
                 player.deck.remove(card_id)
             player.hand.append(card_id); text = f"【自由出牌】{self.label(pid)} 手牌加入「{z(card_id)}」"
+        elif kind == "reveal":
+            # The opponent plays a card we only now see: it was one of its
+            # face-down hand cards. Swap it in for an unseen card (that card
+            # goes back into the deck), so the hand COUNT stays what the real
+            # game shows.
+            import random
+            card_id = op["card_id"]
+            if card_id not in self.catalog.cards:
+                raise ValueError(f"沒有這張卡：{card_id}")
+            if card_id in player.hand:
+                note = "（本來就在手牌）"
+            elif player.hand:
+                rng = random.Random(self.seed * 7919 + len(self.history))
+                slot = rng.randrange(len(player.hand)); old = player.hand[slot]
+                player.hand[slot] = card_id
+                if card_id in player.deck:
+                    player.deck.remove(card_id)
+                player.deck.insert(rng.randrange(len(player.deck) + 1), old)
+                note = ""
+            else:
+                if card_id in player.deck:
+                    player.deck.remove(card_id)
+                player.hand.append(card_id); note = "（手牌原本是空的，多加一張）"
+            text = f"【對手出牌】{self.label(pid)} 亮出「{z(card_id)}」{note}"
         elif kind == "remove":
             card_id = player.hand.pop(int(op["slot"])); player.deck.append(card_id)
             text = f"【自由出牌】{self.label(pid)} 手牌移除「{z(card_id)}」"
@@ -267,7 +329,8 @@ class Session:
 
     def record(self) -> dict:
         steps = [{"op": h["op"], "by": h["by"]} if h.get("op") else {"index": h["index"], "by": h["by"]} for h in self.history]
-        return {"decks": [d.name for d in self.decks], "seed": self.seed, "steps": steps}
+        return {"decks": [d.name for d in self.decks], "deck_specs": [deck_spec(d) for d in self.decks],
+                "ours": self.ours, "seed": self.seed, "steps": steps}
 
     def view(self, hide_hand: str | None = None) -> dict:
         state = self.env.state
@@ -296,7 +359,8 @@ class Session:
             "turn": state.turn_number, "current": state.current_player, "status": status, "outcome": outcome,
             "players": players,
             "legal": [{"index": i, "text": self.describe(state, a), "kind": self.kind(a), **self.refs(state, a)} for i, a in enumerate(legal)],
-            "history": self.history, "step": len(self.history), "seed": self.seed,
+            "history": self.history, "step": len(self.history), "seed": self.seed, "ours": self.ours,
+            "opp": "p2" if self.ours == "p1" else "p1",
         }
 
 
@@ -410,9 +474,20 @@ class App:
                 return {"decks": [{"name": d.name, "nation": NATION_ZH.get(d.main_nation, d.main_nation),
                                    "ally": NATION_ZH.get(d.ally_nation, d.ally_nation)} for d in load_meta_decks(self.catalog.cards)],
                         "ais": self.brains.available(), "model": self.brains.model_path if self.brains.model else None,
-                        "names": len(self.catalog.names)}
+                        "names": len(self.catalog.names),
+                        "main_nations": [{"id": n, "zh": NATION_ZH[n]} for n in MAIN_NATIONS],
+                        "ally_nations": [{"id": n, "zh": NATION_ZH[n]} for n in ALLY_NATIONS]}
             if path == "/api/new":
-                self.session = Session(self.catalog, (body["p1"], body["p2"]), int(body.get("seed", 1)))
+                seed = int(body.get("seed", 1))
+                if "ours" in body:   # 我方 deck + opponent (meta deck or nations) + who moves first
+                    ours_deck = body["ours"]
+                    opp = body.get("opp") or {}
+                    opp_deck = opp["deck"] if opp.get("deck") else nation_deck(self.catalog, opp["main"], opp.get("ally"), seed)
+                    first = body.get("first", "ours")
+                    decks = (ours_deck, opp_deck) if first == "ours" else (opp_deck, ours_deck)
+                    self.session = Session(self.catalog, decks, seed, ours="p1" if first == "ours" else "p2")
+                else:
+                    self.session = Session(self.catalog, (body["p1"], body["p2"]), seed)
                 return self.session.view(body.get("hide"))
             if self.session is None:
                 raise ValueError("請先開新局或載入紀錄")
@@ -440,7 +515,9 @@ class App:
                 return s.record()
             if path == "/api/load":
                 record = body["record"]
-                self.session = Session(self.catalog, tuple(record["decks"]), int(record["seed"]))
+                decks = tuple(Deck(name=d["name"], main_nation=d["main"], ally_nation=d["ally"], cards=tuple(d["cards"]))
+                              for d in record["deck_specs"]) if record.get("deck_specs") else tuple(record["decks"])
+                self.session = Session(self.catalog, decks, int(record["seed"]), ours=record.get("ours", "p1"))
                 steps = record.get("steps") or [{"index": i, "by": b} for i, b in zip(record["actions"], record.get("by") or ["手動"] * len(record["actions"]))]
                 for entry in steps:
                     self.session.apply(entry)

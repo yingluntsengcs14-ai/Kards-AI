@@ -31,7 +31,7 @@ header{height:56px;display:flex;align-items:center;gap:10px;padding:0 16px;backg
 header h1{font-size:17px;margin:0 6px 0 0;letter-spacing:.02em}
 header .vs{color:var(--muted);font-weight:700}
 header .sp{flex:1}
-#d1{border-color:var(--p1line)} #d2{border-color:var(--p2line)}
+#d1{border-color:var(--p1line)} #d2,#om,#oa{border-color:var(--p2line)}
 #settings{display:none;position:absolute;top:56px;right:16px;z-index:30;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;box-shadow:0 10px 30px rgba(0,0,0,.12);width:360px}
 #settings.open{display:block}
 #settings .r{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:7px 0}
@@ -140,7 +140,10 @@ body.busy main{opacity:.65;pointer-events:none}
 <body>
 <header>
   <h1>KARDS AI 復盤</h1>
-  <select id="d1" title="P1（我方）牌組"></select><span class="vs">vs</span><select id="d2" title="P2（對手）牌組"></select>
+  <label>我方</label><select id="d1" title="我方牌組"></select><span class="vs">vs</span>
+  <label>對手</label><select id="d2" title="對手：選一套 meta 牌組，或只選國家（牌組未知）"></select>
+  <span id="oppNations" style="display:none"><select id="om" title="對手主國"></select><select id="oa" title="對手盟國"></select></span>
+  <select id="first" title="誰先手"><option value="ours">我方先手</option><option value="opp">對手先手</option></select>
   <label>種子</label><input id="seed" type="number" value="1" style="width:70px">
   <button class="primary" onclick="newGame()">開新局</button>
   <span id="spinner">計算中…</span>
@@ -151,13 +154,12 @@ body.busy main{opacity:.65;pointer-events:none}
 </header>
 <div id="settings">
   <h3>誰來操作</h3>
-  <div class="r"><label>P1（我方）</label><select id="c1"></select></div>
-  <div class="r"><label>P2（對手）</label><select id="c2"></select></div>
-  <h3>自由出牌（模擬真實對手）</h3>
-  <div class="r"><label>開放給</label><select id="free"><option value="">關閉</option><option value="p2" selected>P2（對手）</option><option value="p1">P1</option></select></div>
-  <div class="r"><label><input type="checkbox" id="freeClear" checked> 開新局時清空這方的起手牌</label></div>
+  <div class="r"><label>我方</label><select id="c1"></select></div>
+  <div class="r"><label>對手</label><select id="c2"></select></div>
+  <h3>對手出牌方式</h3>
+  <div class="r"><label><input type="checkbox" id="free" checked> 自由出牌：對手手牌蓋著只記張數，出哪張由你指定</label></div>
   <h3>畫面</h3>
-  <div class="r"><label><input type="checkbox" id="hide"> 隱藏 P2 手牌（投影用，不影響 AI）</label></div>
+  <div class="r"><label><input type="checkbox" id="hide"> 隱藏對手手牌（自由出牌時一律隱藏）</label></div>
   <div class="r"><label><input type="checkbox" id="auto" checked> 每走一步自動分析</label></div>
 </div>
 <main>
@@ -195,16 +197,15 @@ body.busy main{opacity:.65;pointer-events:none}
     </div>
     <details class="panel" id="freePanel" style="display:none" open>
       <summary>自由出牌 <span class="tag" id="freeWho"></span></summary>
-      <div class="muted small" style="margin:4px 0 6px">把任何一張卡加入這方手牌，再到上方「合法動作」打出它；效果照遊戲規則處理。</div>
+      <div class="muted small" style="margin:4px 0 6px">對手出了哪張牌，就在這裡點那張：它會從對手蓋著的手牌裡翻出來（張數不變），再到上方「合法動作」選位置或目標打出。效果照遊戲規則處理。</div>
       <div class="ctl">
         <input id="freeSearch" type="search" placeholder="搜尋中文或英文卡名" style="flex:1;min-width:150px">
-        <select id="freeScope"><option value="deck">這套牌組</option><option value="nation">兩國全部卡</option></select>
+        <select id="freeScope"><option value="nation">兩國全部卡</option><option value="deck">這套牌組</option></select>
       </div>
       <div class="ctl" style="margin-top:6px">
         <span class="muted small">指揮點</span>
         <button onclick="editOp({kind:'kredits',value:VIEW.players[freeSide()].kredits-1})">−1</button>
         <button onclick="editOp({kind:'kredits',value:VIEW.players[freeSide()].kredits+1})">+1</button>
-        <button onclick="editOp({kind:'clear'})">清空手牌</button>
       </div>
       <div id="freeList" class="freelist"></div>
     </details>
@@ -216,10 +217,11 @@ let META=null, VIEW=null, ANALYSIS=null, MAINLINE=null, STOP=false, FREECARDS=nu
 const $=id=>document.getElementById(id);
 const pct=x=>x==null?'—':(x*100).toFixed(0)+'%';
 const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
-const KIND={play:'出牌',attack:'攻擊',move:'移動',ability:'能力',pass:'結束',other:'其他'};
+const KIND={play:'出牌',attack:'攻擊',move:'移動',ability:'能力',pass:'結束',other:'其他'}, KINDNAME={...KIND,focus:'剛亮出的牌：選位置或目標打出'};
+let FOCUS=null;
 
 async function api(path, body={}){
-  body.hide=$('hide').checked?'p2':null;
+  body.hide=($('hide').checked||$('free').checked)?oppSeat():null;
   const r=await fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
   const d=await r.json(); if(d.error) throw new Error(d.error); return d;
 }
@@ -228,15 +230,26 @@ async function guard(fn){$('err').textContent='';busy(true);try{await fn()}catch
 
 async function init(){
   META=await api('/api/meta');
-  for(const id of ['d1','d2']) $(id).innerHTML=META.decks.map(d=>`<option value="${esc(d.name)}">${esc(d.name)}（${esc(d.nation)}${d.ally?'＋'+esc(d.ally):''}）</option>`).join('');
-  $('d2').selectedIndex=1;
+  const opts=META.decks.map(d=>`<option value="${esc(d.name)}">${esc(d.name)}（${esc(d.nation)}${d.ally?'＋'+esc(d.ally):''}）</option>`).join('');
+  $('d1').innerHTML=opts; $('d2').innerHTML='<option value="">只選國家（牌組未知）</option>'+opts;
+  $('om').innerHTML=META.main_nations.map(n=>`<option value="${n.id}">${n.zh}</option>`).join('');
+  $('oa').innerHTML='<option value="">無盟國</option>'+META.ally_nations.map(n=>`<option value="${n.id}">盟國：${n.zh}</option>`).join('');
+  $('oa').value='Italy';
+  $('d2').onchange=()=>{$('oppNations').style.display=$('d2').value?'none':'inline'}; $('d2').onchange();
   const ctrl=`<option value="human">人工操作</option>`+Object.entries(META.ais).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
   $('c1').innerHTML=ctrl; $('c2').innerHTML=ctrl; $('c1').value='human'; $('c2').value='human';
   $('ai').innerHTML=Object.entries(META.ais).filter(([k])=>k!=='rule').map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
   $('ai').value='heuristic_mcts';
   $('hide').onchange=()=>VIEW&&guard(async()=>render(await api('/api/view')));
 }
-async function newGame(){await guard(async()=>{MAINLINE=null;ANALYSIS=null;render(await api('/api/new',{p1:$('d1').value,p2:$('d2').value,seed:+$('seed').value}));if(freeSide()&&$('freeClear').checked)render(await api('/api/edit',{op:{kind:'clear',player:freeSide()}}));FREECARDS=null;await loadFree();remember();await afterMove();})}
+function cls(pid){ return VIEW&&pid!==VIEW.ours?'p2':'p1'; }   // colour by side: 我方 blue, 對手 orange
+function oppSeat(){ return VIEW?VIEW.opp:($('first').value==='ours'?'p2':'p1'); }
+function ctrlOf(seat){ return $(VIEW&&seat===VIEW.ours?'c1':'c2'); }
+async function newGame(){await guard(async()=>{MAINLINE=null;ANALYSIS=null;VIEW=null;
+  const opp=$('d2').value?{deck:$('d2').value}:{main:$('om').value,ally:$('oa').value||null};
+  $('freeScope').value=$('d2').value?'deck':'nation';
+  render(await api('/api/new',{ours:$('d1').value,opp,first:$('first').value,seed:+$('seed').value}));
+  FREECARDS=null;await loadFree();remember();await afterMove();})}
 
 /* ── board ── */
 function flagsOf(u, ready){
@@ -251,7 +264,7 @@ function flagsOf(u, ready){
 }
 function tipOf(c){return `${c.zh}（${c.en}）\n${c.nation}・${c.type}・${c.kredits??'?'} K${c.attack!=null?`・${c.attack}/${c.defense}`:''}\n${c.text||''}`}
 function unitCard(u, owner, ready){
-  return `<div class="card unit ${owner}" data-uid="${esc(u.id)}" data-tip="${esc(tipOf(u))}">
+  return `<div class="card unit ${cls(owner)}" data-uid="${esc(u.id)}" data-tip="${esc(tipOf(u))}">
     <div class="top">${u.kredits!=null?`<span class="k">${u.kredits}</span>`:''}<div><div class="n">${esc(u.zh)}</div><div class="e">${esc(u.en)}</div></div></div>
     <div class="m"><span>${esc(u.type)}</span><span class="ad"><span class="a">${u.atk}</span><span class="d">${u.def}</span></span></div>${flagsOf(u,ready)}</div>`;
 }
@@ -264,7 +277,7 @@ function handCard(c, pid, i){
 function pbar(pid){
   const p=VIEW.players[pid], cur=VIEW.current===pid&&!VIEW.outcome, hq=Math.max(0,p.hq);
   let pips=''; for(let i=0;i<Math.max(p.max_kredits,p.kredits);i++) pips+=`<i class="${i<p.kredits?'on':''}"></i>`;
-  return `<div class="pbar ${pid}${cur?' cur':''}"><span class="who">${esc(p.label)}</span>
+  return `<div class="pbar ${cls(pid)}${cur?' cur':''}"><span class="who">${esc(p.label)}</span>
     <span class="hq" data-hq="hq:${pid}" title="總部">總部 <b>${p.hq}</b><span class="hqbar"><i style="width:${100*hq/p.hq_max}%"></i></span></span>
     <span class="kred" title="指揮點 ${p.kredits}/${p.max_kredits}">${pips}<span class="stat" style="margin-left:4px">${p.kredits}/${p.max_kredits}</span></span>
     <span class="stat">手牌 ${p.hand_count}・牌庫 ${p.deck_left}${p.countermeasures?`・反制 ${p.countermeasures}`:''}</span>
@@ -272,8 +285,8 @@ function pbar(pid){
 }
 function handRow(pid){
   const p=VIEW.players[pid];
-  const body=p.hand.length?`<div class="row">${p.hand.map((c,i)=>handCard(c,pid,i)).join('')}</div>`:`<div class="hidden-hand">${p.hand_count?`手牌 ${p.hand_count} 張（已隱藏）`:'（沒有手牌）'}</div>`;
-  return `<div class="hand"><div class="lt">${pid==='p1'?'P1':'P2'} 手牌</div>${body}</div>`;
+  const body=p.hand.length?`<div class="row">${p.hand.map((c,i)=>handCard(c,pid,i)).join('')}</div>`:`<div class="hidden-hand">${p.hand_count?`🂠 `.repeat(Math.min(p.hand_count,12))+` ${p.hand_count} 張（蓋著）`:'（沒有手牌）'}</div>`;
+  return `<div class="hand"><div class="lt">${pid===VIEW.ours?'我方':'對手'}手牌</div>${body}</div>`;
 }
 function lane(cls,title,units){
   return `<div class="lane ${cls}"><div class="lt">${title}</div><div class="row">${units||'<span class="empty">（空）</span>'}</div></div>`;
@@ -282,20 +295,20 @@ function render(v){
   VIEW=v;
   const ready=new Set(v.legal.map(a=>a.src).filter(Boolean));
   const us=(pid,pos)=>v.players[pid].units.filter(u=>(u.position==='frontline')===(pos==='front')).map(u=>unitCard(u,pid,ready.has(u.id))).join('');
-  const frontUnits=us('p2','front')+us('p1','front');
   const fOwner=['p2','p1'].find(pid=>v.players[pid].units.some(u=>u.position==='frontline'));
   $('board').style.display='flex';
-  $('board').innerHTML=pbar('p2')+handRow('p2')+lane('p2','P2 支援線',us('p2','sup'))+
-    lane('front',`前線${fOwner?`（${v.players[fOwner].label} 控制）`:'（無人控制）'}`,frontUnits)+
-    lane('p1','P1 支援線',us('p1','sup'))+pbar('p1')+handRow('p1');
+  const O=v.opp, M=v.ours;
+  $('board').innerHTML=pbar(O)+handRow(O)+lane('p2','對手支援線',us(O,'sup'))+
+    lane('front',`前線${fOwner?`（${v.players[fOwner].label} 控制）`:'（無人控制）'}`,us(O,'front')+us(M,'front'))+
+    lane('p1','我方支援線',us(M,'sup'))+pbar(M)+handRow(M);
   const cur=v.players[v.current];
   $('status').innerHTML=v.outcome?`<span class="turn">第 ${v.turn} 回合</span><span class="end">對局結束：${esc(v.outcome)}</span>`:
-    `<span class="turn">第 ${v.turn} 回合</span><span class="chip" style="background:var(--${v.current})">輪到 ${esc(cur.label)}</span>
-     <span class="muted small">第 ${v.step} 步・種子 ${v.seed}・控制：${esc(($(v.current==='p1'?'c1':'c2').selectedOptions[0]||{}).text||'')}</span>`;
+    `<span class="turn">第 ${v.turn} 回合</span><span class="chip" style="background:var(--${v.current===v.ours?'p1':'p2'})">輪到 ${esc(cur.label)}</span>
+     <span class="muted small">第 ${v.step} 步・${v.ours==='p1'?'我方先手':'對手先手'}・種子 ${v.seed}・控制：${esc((ctrlOf(v.current).selectedOptions[0]||{}).text||'')}</span>`;
   // legal actions, grouped by kind
   $('legalCount').textContent=v.legal.length+' 個';
-  const groups={}; v.legal.forEach(a=>(groups[a.kind]=groups[a.kind]||[]).push(a));
-  $('legal').innerHTML=Object.keys(KIND).filter(k=>groups[k]).map(k=>`<div class="legal-group"><div class="gt">${KIND[k]}（${groups[k].length}）</div><div class="actions">${
+  const groups={}; v.legal.forEach(a=>{const k=(FOCUS&&a.card===FOCUS)?'focus':a.kind;(groups[k]=groups[k]||[]).push(a)});
+  $('legal').innerHTML=['focus',...Object.keys(KIND)].filter(k=>groups[k]).map(k=>`<div class="legal-group"><div class="gt"${k==='focus'?' style="color:var(--tgt);font-weight:700"':''}>${KINDNAME[k]}（${groups[k].length}）</div><div class="actions">${
     groups[k].map(a=>`<button class="k-${a.kind}" ${hl(a)} onclick="play(${a.index})">${esc(a.text)}</button>`).join('')}</div></div>`).join('')||'<span class="muted small">沒有可走的動作</span>';
   renderTimeline(); renderFree();
   if(!ANALYSIS){$('analysis').innerHTML='<div class="muted small" style="margin-top:8px">按「分析目前局面」，看 AI 對每個合法動作的評估。</div>';$('followBtn').disabled=true;$('aiwho').textContent='';}
@@ -316,8 +329,8 @@ document.addEventListener('mouseover',e=>{
 function renderTimeline(){
   const h=VIEW.history, ml=MAINLINE, n=VIEW.step;
   let html=`<div class="tl ${n===0?'cur':''}" onclick="goto(0)">開局</div>`;
-  h.forEach((s,i)=>{html+=`<div class="tl ${s.player} ${s.op?'edit':''} ${i+1===n?'cur':''}" onclick="goto(${i+1})"><b>${i+1}.</b> 第 ${s.turn} 回合 ${esc(s.label)}：${esc(s.action)} <span class="tag">${esc(s.by)}</span>${s.effects.length?`<div class="fx">${esc(s.effects.join('；'))}</div>`:''}</div>`});
-  if(ml && ml.history.length>n && isPrefix()) ml.history.slice(n).forEach((s,j)=>{html+=`<div class="tl ${s.player} future" onclick="forwardTo(${n+j+1})"><b>${n+j+1}.</b> 第 ${s.turn} 回合 ${esc(s.label)}：${esc(s.action)}</div>`});
+  h.forEach((s,i)=>{html+=`<div class="tl ${cls(s.player)} ${s.op?'edit':''} ${i+1===n?'cur':''}" onclick="goto(${i+1})"><b>${i+1}.</b> 第 ${s.turn} 回合 ${esc(s.label)}：${esc(s.action)} <span class="tag">${esc(s.by)}</span>${s.effects.length?`<div class="fx">${esc(s.effects.join('；'))}</div>`:''}</div>`});
+  if(ml && ml.history.length>n && isPrefix()) ml.history.slice(n).forEach((s,j)=>{html+=`<div class="tl ${cls(s.player)} future" onclick="forwardTo(${n+j+1})"><b>${n+j+1}.</b> 第 ${s.turn} 回合 ${esc(s.label)}：${esc(s.action)}</div>`});
   const box=$('timeline'); box.innerHTML=html;
   const cur=box.querySelector('.cur'); if(cur) box.scrollTop=Math.max(0,cur.offsetTop-box.offsetTop-box.clientHeight/2);
   $('fwd').disabled=!(ml && isPrefix() && ml.history.length>n);
@@ -325,7 +338,7 @@ function renderTimeline(){
 const key=s=>JSON.stringify([s.index,s.op||null]);
 function isPrefix(){const a=VIEW.history,b=MAINLINE.history;return a.length<=b.length && a.every((s,i)=>key(s)===key(b[i]))}
 function remember(){ if(!MAINLINE || !isPrefix() || VIEW.history.length>MAINLINE.history.length) MAINLINE={history:VIEW.history.slice()}; }
-async function play(index,by){await guard(async()=>{ANALYSIS=null;render(await api('/api/play',{index,by:by||'手動'}));remember();await afterMove();})}
+async function play(index,by){await guard(async()=>{ANALYSIS=null;FOCUS=null;render(await api('/api/play',{index,by:by||'手動'}));remember();await afterMove();})}
 async function goto(step){await guard(async()=>{remember();ANALYSIS=null;render(await api('/api/goto',{step}));await afterMove();})}
 async function forwardTo(step){await guard(async()=>{ANALYSIS=null;let v=VIEW;while(v.step<step){const e=MAINLINE.history[v.step];v=await api('/api/apply',{entry:{index:e.index,op:e.op,by:e.by}})}render(v);await afterMove();})}
 async function nav(d){ if(!VIEW) return; if(d<0){ if(VIEW.step>0) await goto(VIEW.step-1);} else if(MAINLINE&&isPrefix()&&MAINLINE.history.length>VIEW.step) await forwardTo(VIEW.step+1); }
@@ -362,7 +375,7 @@ function renderAnalysis(){
   html+='</table>'; $('analysis').innerHTML=html; $('followBtn').disabled=a.best==null;
 }
 async function followBest(){ if(ANALYSIS&&ANALYSIS.best!=null) await play(ANALYSIS.best,($('ai').selectedOptions[0]||{}).text||'AI'); }
-function moverAI(){const c=$(VIEW.current==='p1'?'c1':'c2').value;return c==='human'?$('ai').value:c}
+function moverAI(){const c=ctrlOf(VIEW.current).value;return c==='human'?$('ai').value:c}
 async function aiStep(untilTurnEnd){ if(!VIEW) return; await guard(async()=>{ANALYSIS=null;render(await api('/api/ai_step',{ai:moverAI(),until_turn_end:untilTurnEnd,simulations:+$('sims').value,worlds:+$('worlds').value}));remember();await afterMove();})}
 async function autoPlay(){
   if(!VIEW) return;
@@ -376,7 +389,7 @@ async function autoPlay(){
 }
 
 /* ── free play ── */
-function freeSide(){return $('free').value}
+function freeSide(){return $('free').checked&&VIEW?VIEW.opp:''}
 async function loadFree(){ if(!freeSide()||!VIEW){FREECARDS=null;renderFree();return} FREECARDS=(await api('/api/cards',{player:freeSide(),scope:$('freeScope').value})).cards; renderFree(); }
 function renderFree(){
   const side=freeSide(), panel=$('freePanel'); panel.style.display=side&&VIEW?'block':'none'; if(!side||!VIEW) return;
@@ -385,15 +398,16 @@ function renderFree(){
   if(!FREECARDS){$('freeList').innerHTML='<span class="muted small">載入中…</span>';return}
   const q=$('freeSearch').value.trim().toLowerCase();
   const rows=FREECARDS.filter(c=>!q||c.zh.toLowerCase().includes(q)||c.en.toLowerCase().includes(q)).slice(0,80);
-  $('freeList').innerHTML=rows.map(c=>`<button data-tip="${esc(tipOf(c))}" onclick="editOp({kind:'add',card_id:'${esc(c.id)}'})"><b>${c.kredits??'?'}K</b>　${esc(c.zh)} <span class="muted small">${esc(c.type)}${c.attack!=null?'・'+c.attack+'/'+c.defense:''}${$('freeScope').value==='deck'?'・牌庫剩 '+c.in_deck:''}</span></button>`).join('')||'<span class="muted small">沒有符合的卡</span>';
+  $('freeList').innerHTML=rows.map(c=>`<button data-tip="${esc(tipOf(c))}" onclick="reveal('${esc(c.id)}')"><b>${c.kredits??'?'}K</b>　${esc(c.zh)} <span class="muted small">${esc(c.type)}${c.attack!=null?'・'+c.attack+'/'+c.defense:''}${$('freeScope').value==='deck'&&VIEW&&!VIEW.players[VIEW.opp].deck.includes('未知')?'・牌庫剩 '+c.in_deck:''}</span></button>`).join('')||'<span class="muted small">沒有符合的卡</span>';
 }
+async function reveal(id){ FOCUS=id; await editOp({kind:'reveal',card_id:id}); }
 async function editOp(op){await guard(async()=>{op.player=freeSide();ANALYSIS=null;render(await api('/api/edit',{op}));remember();await loadFree();})}
 
 /* ── records ── */
 async function saveRecord(){ if(!VIEW) return; await guard(async()=>{const r=await api('/api/record');const blob=new Blob([JSON.stringify(r,null,1)],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`kards_${r.decks.join('_vs_')}_seed${r.seed}.json`;a.click();})}
 async function loadRecord(input){const f=input.files[0];if(!f)return;const record=JSON.parse(await f.text());input.value='';
-  await guard(async()=>{const v=await api('/api/load',{record});MAINLINE={history:v.history.slice()};ANALYSIS=null;render(await api('/api/goto',{step:0}));await loadFree();});}
+  await guard(async()=>{VIEW=null;const v=await api('/api/load',{record});MAINLINE={history:v.history.slice()};ANALYSIS=null;render(await api('/api/goto',{step:0}));await loadFree();});}
 
 /* tooltip + misc */
 document.addEventListener('mousemove',e=>{const t=e.target.closest('[data-tip]'),tip=$('tip');if(!t){tip.style.display='none';return}
@@ -401,7 +415,7 @@ document.addEventListener('mousemove',e=>{const t=e.target.closest('[data-tip]')
 document.addEventListener('click',e=>{if(!e.target.closest('#settings')&&!e.target.closest('header')) $('settings').classList.remove('open')});
 document.addEventListener('keydown',e=>{ if(e.target.matches('input,select')) return;
   if(e.key==='ArrowLeft') nav(-1); else if(e.key==='ArrowRight') nav(1); });
-$('free').onchange=()=>guard(loadFree); $('freeScope').onchange=()=>guard(loadFree); $('freeSearch').oninput=renderFree;
+$('free').onchange=()=>VIEW&&guard(async()=>{render(await api('/api/view'));await loadFree();}); $('freeScope').onchange=()=>guard(loadFree); $('freeSearch').oninput=renderFree;
 init().catch(e=>{$('err').textContent=e.message});
 </script>
 </body>

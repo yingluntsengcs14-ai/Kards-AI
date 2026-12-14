@@ -74,3 +74,25 @@ def test_pimc_analysis_ignores_the_opponents_actual_hand():
     a, b = analysis_with_p2_card(first), analysis_with_p2_card(second)
     assert a["summary"]["worlds"] == 3
     assert [(r["index"], r["visits"]) for r in a["rows"]] == [(r["index"], r["visits"]) for r in b["rows"]]
+
+
+def test_unknown_opponent_by_nation_moving_first_with_face_down_hand():
+    server = _server()
+    app = server.App(model_path=None)
+    view = app.handle("/api/new", {"ours": "日澳快攻", "opp": {"main": "Germany", "ally": "Italy"}, "first": "opp",
+                                   "seed": 4, "hide": "p1"})
+    assert view["ours"] == "p2" and view["opp"] == "p1" and view["current"] == "p1"
+    opp = view["players"]["p1"]
+    assert opp["hand"] == [] and opp["hand_count"] > 0 and "未知牌組" in opp["label"]
+    cards = app.handle("/api/cards", {"player": "p1", "scope": "nation"})["cards"]
+    assert {c["nation"] for c in cards} == {"德國", "義大利"}
+    pick = next(c for c in cards if c["kredits"] == 1 and c["attack"] is not None)
+    before = opp["hand_count"]
+    view = app.handle("/api/edit", {"op": {"kind": "reveal", "player": "p1", "card_id": pick["id"]}, "hide": "p1"})
+    assert view["players"]["p1"]["hand_count"] == before            # revealed, not added
+    play = next(a for a in view["legal"] if a.get("card") == pick["id"])
+    view = app.handle("/api/play", {"index": play["index"], "hide": "p1"})
+    assert view["players"]["p1"]["hand_count"] == before - 1
+    record = app.handle("/api/record", {})
+    reloaded = app.handle("/api/load", {"record": record, "hide": "p1"})
+    assert reloaded["ours"] == "p2" and reloaded["players"]["p1"]["units"] == view["players"]["p1"]["units"]
