@@ -15,6 +15,8 @@ rule, so this redoes the chain in order, each stage resumable:
 6. merge      one replay buffer
 7. train      the old champion fine-tuned on the teacher -> runs/v3/student.pt
 8. net_eval   student and old champion vs random / rule / greedy
+(search_eval, run on its own: --stage search_eval) network + heuristic MCTS vs
+              rule, vs greedy, and vs heuristic MCTS alone
 
 Run from the repo root on the desktop (about 3-4 hours; GPU only for train):
 
@@ -87,6 +89,18 @@ def _agent(spec: str, seed: int):
         from simulator.cards.loader import CardDatabase
         encoder = ObservationEncoder(CardDatabase.from_file(ROOT / "data/source/kards_info_cards.json"))
         return MCTSAgent(None, encoder, 32, seed, heuristic_value_weight=1.0)
+    if spec.startswith("nmcts:"):
+        # Trained network + heuristic MCTS, 32 simulations: network priors and
+        # values mixed with the board score (same settings as the self-play
+        # floor and the demo): value 0.7 net + 0.3 heuristic, priors 0.5/0.5.
+        import torch
+        torch.set_num_threads(1)
+        from ai.network import KARDSNet
+        from ai.observation import ObservationEncoder
+        from simulator.cards.loader import CardDatabase
+        encoder = ObservationEncoder(CardDatabase.from_file(ROOT / "data/source/kards_info_cards.json"))
+        model = KARDSNet.load_checkpoint(spec.split(":", 1)[1], device="cpu"); model.eval()
+        return MCTSAgent(model, encoder, 32, seed, heuristic_value_weight=0.3, heuristic_prior_weight=0.5)
     raise ValueError(spec)
 
 
@@ -252,9 +266,20 @@ def stage_net_eval(a) -> None:
         log("net_eval: student is better vs rule -> runs/v3/champion_v3.pt")
 
 
+def stage_search_eval(a) -> None:
+    """Does the trained network help the search? Network + heuristic MCTS vs
+    rule, vs greedy, and head to head against heuristic MCTS alone."""
+    net = f"nmcts:{ROOT / a.search_model}"
+    rule = paired_eval("nmcts_vs_rule", net, "rule", a.workers)
+    greedy = paired_eval("nmcts_vs_greedy", net, "greedy", a.workers)
+    h2h = paired_eval("nmcts_vs_hmcts", net, "hmcts", a.workers)
+    summary_update("search", {"model": a.search_model, "nmcts_vs_rule": rule, "nmcts_vs_greedy": greedy, "nmcts_vs_hmcts": h2h})
+    log("search_eval: " + ("network + MCTS beats heuristic MCTS alone" if h2h > 0.5 else "heuristic MCTS alone is at least as strong"))
+
+
 STAGES = {"heur_data": stage_heur_data, "heur_fit": stage_heur_fit, "heur_eval": stage_heur_eval,
           "hmcts_eval": stage_hmcts_eval, "teacher": stage_teacher, "merge": stage_merge,
-          "train": stage_train, "net_eval": stage_net_eval}
+          "train": stage_train, "net_eval": stage_net_eval, "search_eval": stage_search_eval}
 
 
 def main() -> None:
@@ -268,11 +293,12 @@ def main() -> None:
     parser.add_argument("--passes", type=float, default=4)
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--pairs", type=int, default=136, help=argparse.SUPPRESS)  # quick checks only
+    parser.add_argument("--search-model", default="runs/selfplay_v3/champion.pt", help="network for --stage search_eval")
     a = parser.parse_args()
     global PAIRS; PAIRS = a.pairs
     OUT.mkdir(parents=True, exist_ok=True)
     log(f"retrain_v3 {a.stage}: {vars(a)}")
-    for name in (STAGES if a.stage == "all" else [a.stage]):
+    for name in ([n for n in STAGES if n != "search_eval"] if a.stage == "all" else [a.stage]):
         STAGES[name](a)
     log("finished")
 
