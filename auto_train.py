@@ -9,7 +9,7 @@ import subprocess
 import sys
 import time
 from datetime import datetime, timezone
-from ai.runtime import runs_dir, write_run_manifest
+from ai.runtime import _git_info, runs_dir, write_run_manifest
 from ai.config import load_config
 import shutil
 import subprocess as sp
@@ -162,7 +162,7 @@ def main() -> None:
         if stop_file.exists(): break
         torch = __import__("torch"); payload = torch.load(candidate, map_location="cpu", weights_only=False)
         payload.setdefault("metadata", {}).update({"timestamp_utc": datetime.now(timezone.utc).isoformat(), "config_snapshot": cfg, "learning_rate": learning_rate,
-                                                     "git_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()})
+                                                     "git_commit": _git_info().get("commit")})
         torch.save(payload, candidate); step=int(payload.get("training_step", 0))
         if continuous: shutil.copy2(candidate, trainee)  # keep this cycle's learning regardless of the gate
         # Sort by step number, not by name: "checkpoint_step_26000" sorts
