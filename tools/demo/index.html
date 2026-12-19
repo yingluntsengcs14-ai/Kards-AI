@@ -250,7 +250,7 @@ async function init(){
   const opts=META.decks.map(d=>`<option value="${esc(d.name)}">${esc(d.name)}（${esc(d.nation)}${d.ally?'＋'+esc(d.ally):''}）</option>`).join('');
   $('d1').innerHTML=opts; $('d2').innerHTML='<option value="">只選國家（牌組未知）</option>'+opts;
   $('om').innerHTML=META.main_nations.map(n=>`<option value="${n.id}">${n.zh}</option>`).join('');
-  $('oa').innerHTML='<option value="">無盟國</option>'+META.ally_nations.map(n=>`<option value="${n.id}">盟國：${n.zh}</option>`).join('');
+  $('oa').innerHTML='<option value="">盟國未知（對手出到盟國卡時自動設定）</option>'+META.ally_nations.map(n=>`<option value="${n.id}">盟國：${n.zh}</option>`).join('');
   $('oa').value='Italy';
   $('d2').onchange=()=>{$('oppNations').style.display=$('d2').value?'none':'inline'}; $('d2').onchange();
   const ctrl=`<option value="human">人工操作</option>`+Object.entries(META.ais).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
@@ -411,12 +411,12 @@ function freeSide(){return $('free').checked&&VIEW?VIEW.opp:''}
 async function loadFree(){ if(!freeSide()||!VIEW){FREECARDS=null;renderFree();return} FREECARDS=(await api('/api/cards',{player:freeSide(),scope:$('freeScope').value})).cards; renderFree(); }
 function renderFree(){
   const side=freeSide(), panel=$('freePanel'); panel.style.display=side&&VIEW?'block':'none'; if(!side||!VIEW) return;
-  const mine=VIEW.current===side; $('freeWho').textContent=VIEW.players[side].label+(mine?'・輪到這方':'');
+  const mine=VIEW.current===side; $('freeWho').textContent=VIEW.players[side].label+(mine?'・輪到這方':'')+(VIEW.players[side].ally_open?'・盟國未知：列出所有國家的卡，出第一張盟國卡後自動設定':'');
   if(mine) panel.open=true;
   if(!FREECARDS){$('freeList').innerHTML='<span class="muted small">載入中…</span>';return}
   const q=$('freeSearch').value.trim().toLowerCase();
-  const rows=FREECARDS.filter(c=>!q||c.zh.toLowerCase().includes(q)||c.en.toLowerCase().includes(q)).slice(0,80);
-  $('freeList').innerHTML=rows.map(c=>`<button data-tip="${esc(tipOf(c))}" onclick="reveal('${esc(c.id)}')"><b>${c.kredits??'?'}K</b>　${esc(c.zh)} <span class="muted small">${esc(c.type)}${c.attack!=null?'・'+c.attack+'/'+c.defense:''}${$('freeScope').value==='deck'&&VIEW&&!VIEW.players[VIEW.opp].deck.includes('未知')?'・牌庫剩 '+c.in_deck:''}</span></button>`).join('')||'<span class="muted small">沒有符合的卡</span>';
+  const rows=FREECARDS.filter(c=>!q||c.zh.toLowerCase().includes(q)||c.en.toLowerCase().includes(q)||(c.nation||'').includes(q)).slice(0,80);
+  $('freeList').innerHTML=rows.map(c=>`<button data-tip="${esc(tipOf(c))}" onclick="reveal('${esc(c.id)}')"><b>${c.kredits??'?'}K</b>　${esc(c.zh)} <span class="muted small">${c.nation?esc(c.nation)+'・':''}${esc(c.type)}${c.attack!=null?'・'+c.attack+'/'+c.defense:''}${$('freeScope').value==='deck'&&VIEW&&!VIEW.players[VIEW.opp].deck.includes('未知')?'・牌庫剩 '+c.in_deck:''}</span></button>`).join('')||'<span class="muted small">沒有符合的卡</span>';
 }
 let OURCARDS=null;
 async function loadOur(){ if(!VIEW){OURCARDS=null;return} OURCARDS=(await api('/api/cards',{player:VIEW.ours,scope:$('ourScope').value})).cards; renderOur(); }
@@ -425,8 +425,8 @@ function renderOur(){
   const p=VIEW.players[VIEW.ours]; $('ourWho').textContent=`手牌 ${p.hand_count} 張・牌庫 ${p.deck_left} 張`;
   if(!OURCARDS){$('ourList').innerHTML='<span class="muted small">載入中…</span>';return}
   const q=$('ourSearch').value.trim().toLowerCase();
-  const rows=OURCARDS.filter(c=>!q||c.zh.toLowerCase().includes(q)||c.en.toLowerCase().includes(q)).slice(0,80);
-  $('ourList').innerHTML=rows.map(c=>`<button data-tip="${esc(tipOf(c))}" onclick="editOp({kind:'add',card_id:'${esc(c.id)}'},VIEW.ours).then(loadOur)"><b>${c.kredits??'?'}K</b>　${esc(c.zh)} <span class="muted small">${esc(c.type)}${c.attack!=null?'・'+c.attack+'/'+c.defense:''}${$('ourScope').value==='deck'?'・牌庫剩 '+c.in_deck+'／'+c.in_list:''}</span></button>`).join('')||'<span class="muted small">沒有符合的卡</span>';
+  const rows=OURCARDS.filter(c=>!q||c.zh.toLowerCase().includes(q)||c.en.toLowerCase().includes(q)||(c.nation||'').includes(q)).slice(0,80);
+  $('ourList').innerHTML=rows.map(c=>`<button data-tip="${esc(tipOf(c))}" onclick="editOp({kind:'add',card_id:'${esc(c.id)}'},VIEW.ours).then(loadOur)"><b>${c.kredits??'?'}K</b>　${esc(c.zh)} <span class="muted small">${c.nation?esc(c.nation)+'・':''}${esc(c.type)}${c.attack!=null?'・'+c.attack+'/'+c.defense:''}${$('ourScope').value==='deck'?'・牌庫剩 '+c.in_deck+'／'+c.in_list:''}</span></button>`).join('')||'<span class="muted small">沒有符合的卡</span>';
 }
 async function reveal(id){ FOCUS=id; await editOp({kind:'reveal',card_id:id}); }
 async function editOp(op,player){await guard(async()=>{op.player=player||freeSide();ANALYSIS=null;render(await api('/api/edit',{op}));remember();await loadFree();})}

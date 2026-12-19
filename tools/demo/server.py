@@ -114,8 +114,28 @@ def nation_deck(catalog: "Catalog", main: str, ally: str | None, seed: int, size
     if ally and ally != main:
         fill(collectible(catalog, ally), ally_max)
     fill(collectible(catalog, main), size - len(cards))
-    name = f"{NATION_ZH.get(main, main)}{'＋' + NATION_ZH.get(ally, ally) if ally else ''}（未知牌組）"
+    name = f"{NATION_ZH.get(main, main)}＋{NATION_ZH.get(ally, ally) if ally else '盟國未知'}{STAND_IN}"
     return Deck(name=name, main_nation=main, ally_nation=ally, cards=tuple(cards))
+
+
+STAND_IN = "（未知牌組）"   # name suffix of a nation_deck stand-in
+
+
+def adopt_ally(catalog: "Catalog", player, ally: str, rng, deck_size: int = 39, ally_max: int = 12) -> int:
+    """The opponent's ally only shows when it plays an ally card. Set it and
+    swap part of the stand-in deck's remaining main-nation cards for random
+    ally cards (the same share a real deck has: up to 12 of 39, one of them
+    is the card just played). Returns how many cards were swapped."""
+    want = min(ally_max - 1, round(len(player.deck) * ally_max / deck_size))
+    slots = [i for i, card_id in enumerate(player.deck)
+             if card_id in catalog.cards and catalog.cards.get(card_id).nation == player.nation]
+    bag = [c.id for c in collectible(catalog, ally) for _ in range(min(2, COPY_LIMIT.get(c.rarity, 1)))]
+    rng.shuffle(slots); rng.shuffle(bag)
+    count = min(want, len(slots), len(bag))
+    for slot, card_id in zip(slots[:count], bag[:count]):
+        player.deck[slot] = card_id
+    player.ally_nation = ally
+    return count
 
 
 def deck_spec(deck: Deck) -> dict:
@@ -142,9 +162,35 @@ class Session:
     def side(self, pid: str) -> str:
         return "我方" if pid == self.ours else "對手"
 
-    def label(self, pid: str) -> str:
+    def deck_name(self, pid: str) -> str:
         deck = self.decks[0 if pid == "p1" else 1]
-        return f"{self.side(pid)}（{deck.name}）"
+        player = self.env.state.players[pid]
+        if deck.name.endswith(STAND_IN):   # the ally may have been learned since
+            ally = player.ally_nation
+            return f"{NATION_ZH.get(player.nation, player.nation)}＋{NATION_ZH.get(ally, ally) if ally else '盟國未知'}{STAND_IN}"
+        return deck.name
+
+    def ally_open(self, pid: str) -> bool:
+        """A stand-in deck whose ally is not known yet."""
+        deck = self.decks[0 if pid == "p1" else 1]
+        return deck.name.endswith(STAND_IN) and self.env.state.players[pid].ally_nation is None
+
+    def label(self, pid: str) -> str:
+        return f"{self.side(pid)}（{self.deck_name(pid)}）"
+
+    def _check_nation(self, pid: str, card_id: str) -> str:
+        """A card entered for a side must fit its nations. If the side's ally
+        is still unknown, an ally card sets it. Returns a note for the timeline."""
+        player = self.env.state.players[pid]
+        nation = self.catalog.cards.get(card_id).nation
+        if nation in (None, "Neutral", player.nation, player.ally_nation):
+            return ""
+        if self.ally_open(pid) and nation in ALLY_NATIONS:
+            import random
+            swapped = adopt_ally(self.catalog, player, nation, random.Random(self.seed * 104729 + len(self.history)))
+            return f"（盟國設為{NATION_ZH.get(nation, nation)}，牌庫換入 {swapped} 張盟國卡）"
+        allowed = "＋".join(NATION_ZH.get(n, n) for n in (player.nation, player.ally_nation) if n)
+        raise ValueError(f"「{self.catalog.zh(card_id)}」是{NATION_ZH.get(nation, nation)}的卡，{self.side(pid)}是{allowed}")
 
     # unit / action naming
     def _unit(self, state, unit_id: str | None) -> str:
@@ -264,9 +310,10 @@ class Session:
             card_id = op["card_id"]
             if card_id not in self.catalog.cards:
                 raise ValueError(f"沒有這張卡：{card_id}")
+            ally_note = self._check_nation(pid, card_id)
             if card_id in player.deck:
                 player.deck.remove(card_id)
-            player.hand.append(card_id); text = f"【手牌調整】{self.label(pid)} 手牌加入「{z(card_id)}」"
+            player.hand.append(card_id); text = f"【手牌調整】{self.label(pid)} 手牌加入「{z(card_id)}」{ally_note}"
         elif kind == "reveal":
             # The opponent plays a card we only now see: it was one of its
             # face-down hand cards. Swap it in for an unseen card (that card
@@ -276,6 +323,7 @@ class Session:
             card_id = op["card_id"]
             if card_id not in self.catalog.cards:
                 raise ValueError(f"沒有這張卡：{card_id}")
+            ally_note = self._check_nation(pid, card_id)
             if card_id in player.hand:
                 note = "（本來就在手牌）"
             elif player.hand:
@@ -290,7 +338,7 @@ class Session:
                 if card_id in player.deck:
                     player.deck.remove(card_id)
                 player.hand.append(card_id); note = "（手牌原本是空的，多加一張）"
-            text = f"【對手出牌】{self.label(pid)} 亮出「{z(card_id)}」{note}"
+            text = f"【對手出牌】{self.label(pid)} 亮出「{z(card_id)}」{note}{ally_note}"
         elif kind == "remove":
             card_id = player.hand.pop(int(op["slot"])); player.deck.append(card_id)
             text = f"【手牌調整】{self.label(pid)} 手牌移除「{z(card_id)}」"
@@ -323,7 +371,9 @@ class Session:
         if scope == "deck":
             ids = sorted(set(deck.cards))
         else:
-            nations = {deck.main_nation, deck.ally_nation}
+            player = self.env.state.players[pid]
+            # an unknown ally: offer every nation that can be one
+            nations = {player.nation, *ALLY_NATIONS} if self.ally_open(pid) else {player.nation, player.ally_nation}
             ids = sorted(c.id for c in self.catalog.cards if c.nation in nations and not getattr(c, "is_token", False)
                          and c.set not in ("OnlySpawnable",) and not c.reserved)
         rows = [{**self.catalog.info(card_id), "in_deck": left.count(card_id), "in_list": deck.cards.count(card_id)} for card_id in ids]
@@ -359,8 +409,9 @@ class Session:
                       "position": u.position, "status": {k: v for k, v in u.status.items() if isinstance(v, (bool, int, str)) and v}}
                      for u in player.units]
             players[pid] = {
-                "label": self.label(pid), "deck": deck.name,
-                "nation": NATION_ZH.get(deck.main_nation, deck.main_nation), "ally": NATION_ZH.get(deck.ally_nation, deck.ally_nation),
+                "label": self.label(pid), "deck": self.deck_name(pid),
+                "nation": NATION_ZH.get(player.nation, player.nation), "ally": NATION_ZH.get(player.ally_nation, player.ally_nation),
+                "ally_open": self.ally_open(pid),
                 "hq": player.hq.current_health, "hq_max": player.hq.max_health,
                 "kredits": player.resources.kredits, "max_kredits": player.resources.max_kredits,
                 "deck_left": len(player.deck), "hand_count": len(player.hand),

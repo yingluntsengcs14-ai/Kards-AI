@@ -110,3 +110,40 @@ def test_our_hand_can_be_set_to_the_real_cards_and_units_show_operation_cost():
     play = next(a for a in view["legal"] if a.get("card") == "sd_kfz_10_pak_38")
     view = app.handle("/api/play", {"index": play["index"]})
     assert view["players"]["p1"]["units"][0]["op"] == 1
+
+
+def test_unknown_ally_is_set_by_the_first_ally_card_and_survives_rewind_and_reload():
+    server = _server()
+    app = server.App(model_path=None)
+    view = app.handle("/api/new", {"ours": "德芬車", "opp": {"main": "Japan", "ally": None}, "first": "opp", "seed": 3, "hide": "p1"})
+    opp = view["players"]["p1"]
+    assert opp["ally_open"] and opp["ally"] is None and "盟國未知" in opp["label"]
+    # every nation that can be an ally is offered until one is seen
+    nations = {c["nation"] for c in app.handle("/api/cards", {"player": "p1", "scope": "nation"})["cards"]}
+    assert {"日本", "澳紐", "美國", "義大利"} <= nations
+    cards = app.handle("/api/cards", {"player": "p1", "scope": "nation"})["cards"]
+    anzac = next(c for c in cards if c["nation"] == "澳紐" and c["kredits"] is not None)
+    before = opp["hand_count"]
+    view = app.handle("/api/edit", {"op": {"kind": "reveal", "player": "p1", "card_id": anzac["id"]}, "hide": "p1"})
+    opp = view["players"]["p1"]
+    assert not opp["ally_open"] and opp["ally"] == "澳紐" and "日本＋澳紐" in opp["label"]
+    assert opp["hand_count"] == before and "盟國設為澳紐" in view["history"][-1]["action"]
+    state = app.session.env.state.players["p1"]
+    ally_cards = [c for c in state.deck + state.hand if app.catalog.cards.get(c).nation == "Anzac"]
+    assert 2 <= len(ally_cards) <= 12
+    # now only Japan + Anzac; a third nation is refused
+    nations = {c["nation"] for c in app.handle("/api/cards", {"player": "p1", "scope": "nation"})["cards"]}
+    assert nations == {"日本", "澳紐"}
+    usa = next(c for c in cards if c["nation"] == "美國")
+    try:
+        app.handle("/api/edit", {"op": {"kind": "reveal", "player": "p1", "card_id": usa["id"]}})
+        raise AssertionError("a third nation must be refused")
+    except ValueError as exc:
+        assert "日本＋澳紐" in str(exc)
+    # the record replays to the same state; rewinding forgets the ally again
+    record = app.handle("/api/record", {})
+    reloaded = app.handle("/api/load", {"record": record, "hide": "p1"})
+    assert reloaded["players"]["p1"]["ally"] == "澳紐"
+    assert sorted(app.session.env.state.players["p1"].deck) == sorted(state.deck)
+    view = app.handle("/api/goto", {"step": 0, "hide": "p1"})
+    assert view["players"]["p1"]["ally_open"]
